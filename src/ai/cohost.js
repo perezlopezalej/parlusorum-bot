@@ -76,7 +76,7 @@ const { getRecentSessionDeaths } = require('../utils/supabase');
 const logger = require('../utils/logger');
 const chatlog = require('../utils/chatlog');
 const { truncate, TWITCH_MAX_LENGTH } = require('../utils/groq-utils');
-const { aiChat } = require('../utils/ai-router');
+const { aiChat, aiRequestsLeft } = require('../utils/ai-router');
 const { persistCounters } = require('../utils/bot-state');
 const { chatHistory } = require('./chat-memory');
 const { getEventSubLiveStatus, isDirectedElsewhere } = require('./common');
@@ -97,7 +97,25 @@ const COHOST_MAX_PER_HOUR = parseInt(process.env.COHOST_MAX_PER_HOUR || String(E
 
 const COHOST_NAME_WINDOW = parseInt(process.env.COHOST_NAME_WINDOW_MS || '900000', 10);
 
-const COHOST_CANDIDATES = parseInt(process.env.COHOST_CANDIDATES || '3', 10) === 2 ? 2 : 3; // candidatos por llamada del cohost (3 por defecto; 2 gasta menos tokens)
+// Candidatos por llamada del cohost (2-5, 5 por defecto). Se gastan tokens (sobran: 200.000/día) para ahorrar peticiones (100/día):
+// con más candidatos es más probable que uno pase los filtros del código sin reintentar.
+const COHOST_CANDIDATES = Math.min(5, Math.max(2, parseInt(process.env.COHOST_CANDIDATES || '5', 10) || 5));
+const COHOST_MAX_TOKENS = { 2: 320, 3: 450, 4: 560, 5: 650 }; // cada candidato es un objeto { hecho, giro, frase }
+// Arreglos deterministas antes de validar (el 10-12 se descartaron por esto 3 de 10 candidatos): título del juego completo y
+// mayúsculas raras en minúscula
+function repairCandidate(text, game) {
+  let fixed = quality.completeGameTitle(text, game);
+  const caps = quality.oddCaps(fixed);
+  if (caps) fixed = fixed.split(caps).join(caps.toLowerCase());
+  return fixed;
+}
+
+// Un segundo intento solo si lo ha fallado el código y es arreglable, y si al modelo le quedan peticiones de sobra
+const RETRY_MIN_REQUESTS_LEFT = 30;
+// reason: 'quality:<regla>' (lo tumbó el código), 'vacio' o 'error' (sin respuesta aprovechable) → vale reintentar; 'selector',
+// 'sentido', 'factcheck' o un fallo de cupo no se arreglan con otra generación
+const retryWorthwhile = (reason, left) =>
+  left > RETRY_MIN_REQUESTS_LEFT && (/^quality:/.test(reason) || ['vacio', 'error'].includes(reason));
 
 // Regla de lugares («cruzar el desierto» sin que salga de los hechos): en modo SOMBRA no descarta nada y solo deja en bot.log
 // «se habría descartado por lugar: …». Se activa con COHOST_PLACE_RULE=on cuando los avisos de un par de directos cuadren.
@@ -389,12 +407,9 @@ async function runCohost(client, channel, moment = null) {
     };
     // Un candidato listo para validar: recorte, política de emotes y, si abre con un nombre ya citado, sin él
     const prepare = (candidate) => {
-      let text = quality.applyEmotePolicy(
-        truncate(quality.completeGameTitle(candidate, game), maxChars),
-        allowEmote,
-        emotes,
-        recentBot,
-      );
+      // lo determinista se arregla en vez de descartar: mayúsculas raras → minúscula; título del juego incompleto → completo
+      const fixed = repairCandidate(candidate, game);
+      let text = quality.applyEmotePolicy(truncate(fixed, maxChars), allowEmote, emotes, recentBot);
       if (!namesAllowed) {
         const repeated = quality.recentlyNamedIn(text, named, now, COHOST_NAME_WINDOW);
         const stripped = repeated.length ? quality.stripLeadingNames(text, repeated) : null;
@@ -413,6 +428,8 @@ async function runCohost(client, channel, moment = null) {
         reason = 'ratelimit';
         break;
       }
+      // El segundo intento solo si el primero lo tumbó una regla del código (arreglable con la corrección) y quedan peticiones
+      if (attempt > 0 && !retryWorthwhile(reason, aiRequestsLeft('cohost'))) break;
       const system =
         buildCohostSystem({
           deathLine: deathLine(),
@@ -449,7 +466,7 @@ async function runCohost(client, channel, moment = null) {
         placeAllowed: [gameFacts],
       };
       const response = await aiChat('cohost', {
-        max_tokens: COHOST_CANDIDATES === 3 ? 450 : 320, // cada candidato es un objeto { hecho, giro, frase }
+        max_tokens: COHOST_MAX_TOKENS[COHOST_CANDIDATES],
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user },
@@ -511,7 +528,7 @@ async function runCohost(client, channel, moment = null) {
         );
         if (pick.status === 'ok') {
           const chosen = ranked[pick.index].text;
-          const review = await reviewText(chosen, { sense: false }); // el sentido ya lo ha mirado el selector: aquí solo los datos del juego
+          const review = await reviewText(chosen); // el 20b (otra familia que qwen y que el 120b) mira datos del juego y sentido
           if (review.ok) {
             reply = chosen;
             replyFact = ranked[pick.index].hecho;
@@ -728,4 +745,11 @@ function startEventCohost(client, channel) {
   clock.unref?.();
 }
 
-module.exports = { runCohost, enqueueCohostMoment, startEventCohost };
+module.exports = {
+  runCohost,
+  enqueueCohostMoment,
+  startEventCohost,
+  repairCandidate,
+  retryWorthwhile,
+  COHOST_CANDIDATES,
+};

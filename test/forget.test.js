@@ -435,11 +435,13 @@ describe('forgetUser: memoria RAM', () => {
     ai.addToUserConversation(A.id, 'user', 'pregunta de A');
     ai.addToUserConversation(B.id, 'user', 'pregunta de B');
     await ai.getCachedUserFacts(A.id);
+    // lo que escribe en el chat también va a su conversación (contexto de las menciones): se olvida igual
+    assert.equal(ai.getUserConversation(A.id).length, 2);
 
     await forgetUser({ userId: A.id, login: A.login });
 
     assert.deepEqual(ai.getUserConversation(A.id), []);
-    assert.equal(ai.getUserConversation(B.id).length, 1);
+    assert.equal(ai.getUserConversation(B.id).length, 2);
     assert.equal(ai.getRecentHistory(20).includes('mensaje de A'), false);
     assert.equal(ai.getRecentHistory(20).includes('mensaje de B'), true);
     assert.equal(ai.getActiveUsers().includes('ana_pro'), false);

@@ -498,7 +498,10 @@ describe('runCohost: tiempo una vez por hora, un candidato por hecho y pregunta 
     });
     assert.equal(await ai.runCohost(client, '#parlusorum', null), 'sent');
     const [gen] = generated();
-    assert.match(gen.messages[0].content, /el primero parte del hecho h1, el segundo parte del hecho h2 y el tercero/);
+    assert.match(
+      gen.messages[0].content,
+      /el primero parte del hecho h1, el segundo parte del hecho h2, el tercero parte del hecho h3/,
+    );
     assert.match(gen.messages[1].content, /Cada comentario parte de un hecho distinto de la lista/);
     assert.doesNotMatch(/<stream>[^<]*<\/stream>/.exec(gen.messages[0].content)[0], /Llevan|de directo/);
     const pick = calls.find((c) => c.kind === 'selector').messages[1].content;

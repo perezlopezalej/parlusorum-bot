@@ -167,6 +167,26 @@ function buildQualityLog(
 }
 
 // Texto legible del registro (filas de quality_log) para `npm run chatlog`
+// Percentil (nearest-rank) de una lista de números; null si está vacía
+function percentile(values, p) {
+  const v = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!v.length) return null;
+  return v[Math.min(v.length - 1, Math.max(0, Math.ceil((p / 100) * v.length) - 1))];
+}
+
+// Latencia de las respuestas del bot por origen: { mencion: { n, p50, p95 } } (ms; suma generación + revisión + selector)
+function latencyByOrigin(lines = []) {
+  const by = new Map();
+  for (const l of lines) {
+    if (l.who !== 'bot' || !Number.isFinite(l.latency_ms)) continue;
+    const o = l.origin || 'otro';
+    by.set(o, [...(by.get(o) || []), l.latency_ms]);
+  }
+  return Object.fromEntries(
+    [...by].map(([o, v]) => [o, { n: v.length, p50: percentile(v, 50), p95: percentile(v, 95) }]),
+  );
+}
+
 function formatQualityLog(rows) {
   const out = [];
   const summary = rows.filter((r) => r.kind === 'summary');
@@ -176,10 +196,20 @@ function formatQualityLog(rows) {
     out.push(JSON.stringify(r.payload, null, 2));
     out.push('');
   }
+  const lat = latencyByOrigin(entries.flatMap((r) => r.payload?.lines || []));
+  if (Object.keys(lat).length) {
+    out.push('=== LATENCIA POR ORIGEN (llamadas a la IA de cada mensaje, ms) ===');
+    for (const [o, v] of Object.entries(lat).sort((a, b) => b[1].n - a[1].n))
+      out.push(`${o}: n=${v.n} p50=${v.p50} p95=${v.p95}`);
+    out.push('');
+  }
   entries.forEach((r, i) => {
     out.push(`--- entrada ${i + 1} ---`);
     for (const l of r.payload?.lines || []) {
-      const tag = l.who === 'bot' ? ` [${l.origin || 'otro'}${l.model ? ' ' + l.model : ''}]` : '';
+      const tag =
+        l.who === 'bot'
+          ? ` [${l.origin || 'otro'}${l.model ? ' ' + l.model : ''}${Number.isFinite(l.latency_ms) ? ' ' + (l.latency_ms / 1000).toFixed(1) + 's' : ''}]`
+          : '';
       const re = l.reaction
         ? ` {${l.reaction.negative ? 'mal' : l.reaction.positive ? 'bien' : l.reaction.ignored ? 'ignorado' : 'neutro'}, ${l.reaction.reactors} reacciones}`
         : '';
@@ -245,6 +275,8 @@ async function catchUp({
 
 module.exports = {
   formatQualityLog,
+  percentile,
+  latencyByOrigin,
   buildQualityLog,
   makePseudonymizer,
   userKey,

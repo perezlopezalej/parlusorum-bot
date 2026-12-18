@@ -717,11 +717,24 @@ function getAiUsage(now = Date.now()) {
   }
   return out;
 }
+// Peticiones del stream por tipo (cohost, pick, review, mention…) y modelo, para revisar el reparto al acabar el directo
+const aiKinds = new Map(); // tipo → { total, models: { clave: n } }
+function recordAiKind(kind, modelKey) {
+  const k = aiKinds.get(kind) || { total: 0, models: {} };
+  k.total++;
+  k.models[modelKey] = (k.models[modelKey] || 0) + 1;
+  aiKinds.set(kind, k);
+}
+function getAiKindUsage() {
+  return Object.fromEntries([...aiKinds].map(([k, v]) => [k, { total: v.total, models: { ...v.models } }]));
+}
 function resetAiStreamUsage() {
   aiStream.clear();
+  aiKinds.clear();
 }
 function resetAiUsage() {
   aiStream.clear();
+  aiKinds.clear();
   aiMinute.clear();
   aiDay.clear();
 }
@@ -1062,6 +1075,8 @@ module.exports = {
   finishAiRequest,
   getAiMinuteUsage,
   getAiDayUsage,
+  recordAiKind,
+  getAiKindUsage,
   getAiUsage,
   resetAiStreamUsage,
   resetAiUsage,

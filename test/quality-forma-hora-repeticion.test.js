@@ -365,13 +365,12 @@ describe('selector con IA', () => {
     assert.doesNotMatch(prompt, /<chat>|gangar79|user\d+:|Jajaja otra vez ese jefe/); // ninguna línea del chat
     assert.match(prompt, /1\) .*\n2\) /); // candidatos por defecto
   });
-  test('cohost: si el selector dice que ninguno vale, reintenta una vez con la corrección y se calla', async () => {
+  test('cohost: si el selector dice que ninguno vale, se calla sin reintentar (una generación menos al día)', async () => {
     stubModels((p, sel) => (sel ? text('{"mejor": 0}') : json(A, B, C)));
     const out = await ai.runCohost(client, '#parlusorum', null);
     assert.equal(out, 'dropped');
     assert.equal(sent.length, 0);
-    assert.equal(generated().length, 2);
-    assert.match(generated()[1].messages[0].content, /<correccion>Una sola idea que se entienda a la primera/);
+    assert.equal(generated().length, 1);
   });
   test('cohost: si el selector falla (cupo o error), sigue el orden del código y envía', async () => {
     stubModels((p, sel) => {

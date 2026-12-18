@@ -140,7 +140,7 @@ async function generateStreamMemory(streamStats, chatSample) {
     let summary = '';
     let feedback = '';
     for (let attempt = 0; attempt < 2 && !summary; attempt++) {
-      const response = await aiChat('endstream', {
+      const response = await aiChat('recap', {
         max_tokens: 300,
         messages: [{ role: 'user', content: `${prompt}${retryNote(feedback)}` }],
       });

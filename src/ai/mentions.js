@@ -64,6 +64,8 @@ const MENTION_MAX_AGE_MS = 20000;
 const PROVOCATION_MAX_RETRY_DELAY_MS = 3000; // una réplica tardía se descarta (MENTION_MAX_AGE_MS): mejor la de reserva al momento
 
 const MENTION_MAX_RETRY_DELAY_MS = 5000;
+const MENTION_REASONING_EFFORT = process.env.MENTION_REASONING_EFFORT || 'medium'; // 'low' si la latencia pasa de ~5 s
+const MENTION_CONTEXT_MS = 10 * 60 * 1000; // los 8-10 últimos mensajes del usuario con el bot, de los últimos 10 min
 
 const MENTION_MAX_CHARS = 200; // tope de las respuestas a menciones (con el @usuario), recortadas en final de frase
 
@@ -273,7 +275,10 @@ async function checkPatternMatch(client, channel, tags, message) {
     } else {
       const userType = getUserType(username, tags);
       // Solo los turnos de menciones: los detalles de juegos de un !dios_fua anterior no se arrastran aquí
-      const userConv = getUserConversation(userId, { origin: 'mention' });
+      const userConv = getUserConversation(userId, {
+        origins: ['mention', 'chat'],
+        maxAgeMs: MENTION_CONTEXT_MS,
+      });
       const recentBot = getBotHistory();
       // Si responde a una pregunta del bot (en hilo o hecha hace menos de 5 min), el modelo la recibe como turno propio
       const botQuestion = botQuestionFor(tags, recentBot, { botNames: [process.env.BOT_USERNAME], now });
@@ -313,6 +318,7 @@ async function checkPatternMatch(client, channel, tags, message) {
           {
             max_tokens: modeConfig.max_tokens ?? 120,
             temperature: GENERAL_TEMPERATURE,
+            reasoning_effort: MENTION_REASONING_EFFORT, // medium: más ingenio; el resto del bot sigue en low (lo fija el router)
             messages: [
               { role: 'system', content: `${system}${retryNote(fixKey)}` },
               ...userConv,

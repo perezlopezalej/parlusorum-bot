@@ -142,7 +142,7 @@ describe('registro de calidad: construcción', () => {
     const text = ql.formatQualityLog(rows);
     assert.match(text, /RESUMEN DEL STREAM/);
     assert.match(text, /--- entrada 1 ---/);
-    assert.match(text, /bot \[cohost m\]/);
+    assert.match(text, /bot \[cohost m(?: [\d.]+s)?\]/);
   });
 });
 

@@ -61,6 +61,7 @@ const {
   getGroqTokenUse,
   resetGroqTokenUse,
   getAiUsage,
+  getAiKindUsage,
   resetAiStreamUsage,
   getCohostStats,
   resetCohostStats,
@@ -578,6 +579,15 @@ function createEventSubHandler(client, channel, deps) {
       resetGroqTokenUse();
       const aiUsage = getAiUsage();
       logger.info(`📊 Fin de stream — ${formatAiUsage(aiUsage)}`);
+      const kindUse = getAiKindUsage();
+      logger.info(
+        `📊 Fin de stream — peticiones por tipo: ${
+          Object.entries(kindUse)
+            .sort((a, b) => b[1].total - a[1].total)
+            .map(([k, v]) => `${k} ${v.total}`)
+            .join(', ') || 'ninguna'
+        }`,
+      );
       resetAiStreamUsage();
       const cohost = getCohostStats();
       resetCohostStats();

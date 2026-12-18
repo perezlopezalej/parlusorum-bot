@@ -1,6 +1,54 @@
-# Presupuesto de tokens de Groq
+# Presupuesto de Groq
 
-Referencia movida de PROGRESS.md (11-11). Reparto de tipos por modelo y consumo estimado de un directo de 6 h; los límites son por modelo (8.000 tokens/min, 200.000/día, 1.000 peticiones/día).
+Límites reales de la cuenta (12-2026), **por modelo** (`gpt-oss-120b`, `gpt-oss-20b`, `qwen3.8-27b`): **10 peticiones/min, 100 peticiones/día, 8.000 tokens/min y 200.000 tokens/día**. El canal hace como mucho 8 h de directo al día.
+
+**Lo que limita son las peticiones, no los tokens.** El 10-12 (GTA VI, 6 h 20) el 120b hizo 42 llamadas (≈6,6/h, ≈53 en 8 h) y gastó el 23 % de sus tokens: con 100 peticiones/día, un directo de 8 h ya usaba más de la mitad. Por eso el reparto se mide en peticiones y los tokens (que sobran) se cambian por menos llamadas.
+
+## Reglas del router (`src/utils/ai-router.js`)
+
+- Objetivo: **≤ 75 peticiones/día por modelo** en un directo de 8 h (quedan 25 de margen: 10 de reserva, reintentos y un directo largo).
+- `AI_GROQ_RPM` (defecto 10, se corta al 90 %: 9/min), `AI_GROQ_TPM` (8000, al 85 %), `AI_GROQ_RPD` (100) y `AI_GROQ_RPD_RESERVE` (10). El contador de peticiones del día por modelo (`state.aiDay`, día UTC) ya se persiste en `bot_state` (sobrevive a reinicios). Un modelo con menos de 10 peticiones de margen (o con `x-ratelimit-remaining-requests` < 10) cuenta como «sin presupuesto»: lo espontáneo (`SILENT_KINDS`: cohost, timer, hook, quemeperdi) **calla** y lo que pide una persona (menciones, `!dios_fua`, comandos) **pasa al siguiente modelo**.
+- Las peticiones del stream por tipo y modelo (`state.getAiKindUsage`) salen en el log de fin de stream («peticiones por tipo: cohost 28, pick 20…») para revisar el reparto.
+
+## Reparto de tipos
+
+| Modelo         | Tipos                                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 120b (generan) | `cohost`, `mention`, `provocation`, `diosfua`, `quemeperdi`, `timer` (resumen de media hora) y `recap` (resumen de fin de stream, `memory/handler.js`)                   |
+| 20b            | `review` (factcheck y **revisor de sentido del cohost**, 1 llamada por candidato elegido, `sense: true`) y reserva de los del 120b                                       |
+| qwen           | `pick` (selector del cohost y del timer), `alert`, `command`, `trivia`, `hook` IA (solo con sucesos) y `endstream` (lore y autoevaluación); reserva final del grupo 120b |
+
+Las preguntas al chat (hooks) siguen fijas, sin llamadas; el hook IA solo sale con caídas o jefes.
+
+## Estimación para 8 h (base: el 10-12, escalado ×1,26)
+
+| Modelo | Antes (est. 8 h) | Ahora (est. 8 h)                                                                                                                                 | Tope |
+| ------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---- |
+| 120b   | ~53              | cohost ~32 · menciones ~8 · resumen de media hora ~10 (solo si hay algo que contar) · resumen de fin ~2 · `!dios_fua`/`!quemeperdi` ~8 = **~60** | 75   |
+| qwen   | ~26              | selector ~26 · alertas ~5 · trivia/comandos ~4 · hook IA ~0-4 · lore/autoevaluación 2 = **~40**                                                  | 75   |
+| 20b    | ~5               | revisor de sentido ~26 · revisión de menciones ~8 · revisión del resumen/hook ~4 = **~38**                                                       | 75   |
+
+Lo que más puede desviarse es `!dios_fua`: con 20 consultas el 120b pasa de 75 y las siguientes van al 20b (la reserva es automática).
+
+## Llamadas del cohost que no acaban en mensaje
+
+El 10-12: 38 ciclos libres, 11 enviados. De los 27 descartes, 17 fueron `sin_tema` (sin llamada). Quedaron ≈38 llamadas al 120b para 21 ciclos con llamada y 11 mensajes: **≈3,5 llamadas por mensaje**, el 70 % sin mensaje. Cambios (tokens por peticiones):
+
+1. `COHOST_CANDIDATES` 3 → **5** (`max_tokens` 650): más candidatos por llamada, más probable que uno pase los filtros sin reintentar (+~200 tokens/llamada).
+2. **Segundo intento solo si lo tumbó una regla del código** (arreglable con la corrección) y al 120b le quedan **> 30 peticiones**. Ni el selector ni el revisor de sentido ni el factcheck justifican otra generación.
+3. **Reparar en vez de descartar** lo determinista: mayúsculas raras (a minúscula) y título del juego incompleto (`completeGameTitle`).
+4. Barreras previas sin llamada: las risas piden 3 usuarios y 4 líneas (y 2 h entre risas); el tiempo se ofrece una vez por hora.
+5. No se fusionan selector y revisor de sentido en una sola llamada (la separación da otra familia de modelo que el generador): solo si el 20b o qwen se acercaran al tope.
+
+## Menciones
+
+`reasoning_effort: medium` (`MENTION_REASONING_EFFORT`; la holgura de `max_tokens` sube de 64 a 320 con medium) y contexto de **hasta 10 mensajes de los últimos 10 min** de ese usuario: sus mensajes en el chat (`origin: 'chat'`, no los dirigidos al bot) y sus menciones con las respuestas del bot, más `<tu_pregunta>` si respondía a una pregunta del bot. Solo en RAM y se borran con `!olvidame`. Las provocaciones siguen en `low` (réplicas de 60 tokens).
+
+**Latencia** (objetivo ≤ ~5 s por respuesta completa: generación + revisión + selector): el informe de calidad (`logs/calidad-*.txt`) añade la latencia por mensaje y un bloque «LATENCIA POR ORIGEN» (p50/p95), y `npm run eval` imprime p50/p95 por ruta y avisa si el p95 de las menciones pasa de 5 s. **Medida real pendiente**: si el p95 > 5 s, `MENTION_REASONING_EFFORT=low`.
+
+## Referencia anterior (tokens, 11-11)
+
+(Cifras de tokens; los límites de peticiones de arriba son los que mandan. El «1.000 peticiones/día» de entonces ya no es el de la cuenta.)
 
 - **Caché de Groq (documentación, consultada 11-11)**: solo `openai/gpt-oss-20b`/`120b`/`safeguard-20b` (qwen no); prefijo mínimo de 128 a 1.024 tokens según el modelo; 50 % de descuento en los tokens cacheados; caducan a las 2 h sin uso; «los tokens cacheados no cuentan para los límites de uso» (TPM), pero **la página no dice nada del límite diario (TPD)**. Prueba real con un prefijo idéntico de 3.400 tokens: la respuesta no trae `cached_tokens`, así que no se pudo confirmar ningún acierto. Por eso el presupuesto de abajo **no cuenta con la caché** (lo que llegue es margen). Los prefijos fijos de los prompts (identidad + forma) son de ~150 tokens: probablemente por debajo del mínimo.
 - **Presupuesto de tokens, directo de 6 h (límites por modelo: 8.000/min, 200.000/día, 1.000 peticiones/día)**. Tokens por llamada medidos (`logs/comparativa-modelos.md` y los evals): cohost ~620 (generación), selector ~750, mención ~1.260, `!dios_fua` con ficha ~1.200, factcheck ~300-500, alerta/hook/timer ~700-800, trivia/comando ~500-600. Ritmo por hora de un directo normal: cohost 8 comentarios (×1,3 llamadas), `!dios_fua` 6, menciones/provocaciones 10, reacciones 3, `!quemeperdi` 2, trivia 3, comandos 3, alertas 6, hooks 4, timer 2, fin de stream 1 (~6k).

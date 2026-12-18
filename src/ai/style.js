@@ -109,9 +109,9 @@ function buildProvocationSystem({ examples = pickStyleExamples('provocacion', 5)
 // Tarea del cohost. Con suceso: varios ángulos del hecho h1. Sin suceso: cada candidato parte de un hecho distinto (el
 // primero de h1, el segundo de h2…), así el selector elige entre temas y no entre tres versiones del mismo (13-11: los tres
 // hablaban del rato de directo). Con un solo hecho, dos ángulos (uno si es el rato de directo).
-const ORDINALS = ['el primero', 'el segundo', 'el tercero'];
+const ORDINALS = ['el primero', 'el segundo', 'el tercero', 'el cuarto', 'el quinto'];
 function cohostTask({ event = false, candidates = 3, facts = [] } = {}) {
-  const max = candidates === 2 ? 2 : 3;
+  const max = Math.min(5, Math.max(2, candidates));
   const shape = (id) => `{"hecho":"${id}","giro":"…","frase":"…"}`;
   const json = (ids) => `Devuelve solo este JSON: {"candidatos":[${ids.map(shape).join(',')}]}.`;
   const voice = 'con humor y la voz de Dios Fua';
@@ -127,8 +127,8 @@ function cohostTask({ event = false, candidates = 3, facts = [] } = {}) {
     : '';
   if (targets.length === 1) {
     const [only] = targets;
-    const n = only.tipo === 'tiempo' ? 1 : 2;
-    return `Escribe ${n === 1 ? '1 comentario' : '2 comentarios con giros distintos entre sí'} sobre el hecho ${only.id}, con esa forma, ${voice}.${questionLine} ${json(Array(n).fill(only.id))} Si el hecho no da para un comentario sin inventar, ${empty}.`;
+    const n = only.tipo === 'tiempo' ? 1 : max >= 5 ? 3 : 2;
+    return `Escribe ${n === 1 ? '1 comentario' : `${n} comentarios con giros distintos entre sí`} sobre el hecho ${only.id}, con esa forma, ${voice}.${questionLine} ${json(Array(n).fill(only.id))} Si el hecho no da para un comentario sin inventar, ${empty}.`;
   }
   const each = targets.map((f, i) => `${ORDINALS[i]} parte del hecho ${f.id}`);
   const list = `${each.slice(0, -1).join(', ')} y ${each[each.length - 1]}`;

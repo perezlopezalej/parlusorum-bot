@@ -627,6 +627,7 @@ function check(exp, r) {
   let notEvaluatedCases = 0;
 
   const stability = [];
+  const latencies = new Map(); // ruta → ms de cada caso
   for (let i = 0; i < cases.length; i++) {
     let passes = 0;
     let unevaluated = 0;
@@ -650,6 +651,11 @@ function check(exp, r) {
       }
       skewMs += 15 * 60 * 1000;
 
+      // Latencia de la respuesta completa (generación + revisión + selector), por ruta; las cadenas, por turno
+      if (r.ms > 0 && !r.notEvaluated && r.kind && r.kind !== '?') {
+        const turns = r.c?.turns?.length || 1;
+        latencies.set(r.kind, [...(latencies.get(r.kind) || []), r.ms / turns]);
+      }
       const ne = !!r.notEvaluated;
       const ok = !ne && r.failures.length === 0;
       if (ok) passes++;
@@ -684,6 +690,19 @@ function check(exp, r) {
     stability.push(
       `${unevaluated ? 'NO EVAL  ' : passes === repeat ? 'estable  ' : cases[i].informativo ? 'AVISO    ' : passes === 0 ? 'FALLA    ' : 'INESTABLE'} ${cases[i].id}: ${passes}/${repeat}${cases[i].informativo ? ' (informativo, no cuenta)' : ''}`,
     );
+  }
+  if (latencies.size) {
+    const pct = (v, p) =>
+      [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.max(0, Math.ceil((p / 100) * v.length) - 1))];
+    log('\nLatencia de la respuesta completa por ruta (objetivo de las menciones: p95 ≤ 5 s):');
+    for (const [kind, v] of latencies) {
+      const p95 = pct(v, 95);
+      const warn =
+        /menci|natural|direct|question/i.test(kind) && p95 > 5000
+          ? '  ⚠ p95 > 5 s: dejar MENTION_REASONING_EFFORT=low'
+          : '';
+      log(`  ${kind}: n=${v.length} p50=${(pct(v, 50) / 1000).toFixed(1)} s p95=${(p95 / 1000).toFixed(1)} s${warn}`);
+    }
   }
   if (repeat > 1) log(`\nRepeticiones por caso:\n  ${stability.join('\n  ')}`);
 

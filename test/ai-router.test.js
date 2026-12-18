@@ -63,8 +63,8 @@ describe('cadenas por tipo de llamada', () => {
     }
   });
 
-  test('alertas, timer IA, hooks, fin de stream, trivia y comandos empiezan por qwen (cupo propio) y el 120b queda de reserva', () => {
-    for (const k of ['alert', 'timer', 'hook', 'endstream', 'trivia', 'command']) {
+  test('alertas, hooks, lore/autoevaluación, trivia y comandos empiezan por qwen (cupo propio) y el 120b queda de reserva', () => {
+    for (const k of ['alert', 'hook', 'endstream', 'trivia', 'command']) {
       const c = router.getChain(k);
       assert.ok(
         c.every((l) => l.provider === 'groq'),
@@ -75,6 +75,14 @@ describe('cadenas por tipo de llamada', () => {
         c.some((l) => /gpt-oss-120b/.test(l.model)),
         k,
       );
+    }
+  });
+
+  test('el resumen de media hora y el de fin de stream empiezan por el 120b, con 20b y qwen de reserva', () => {
+    for (const k of ['timer', 'recap']) {
+      const models = router.getChain(k).map((l) => l.model);
+      assert.match(models[0], /gpt-oss-120b/, k);
+      assert.ok(models.some((m) => /gpt-oss-20b/.test(m)) && models.some((m) => /qwen/.test(m)), k);
     }
   });
 

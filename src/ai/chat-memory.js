@@ -81,6 +81,12 @@ let lastChatMessageTime = Date.now();
 
 const MAX_CONVERSATION_USERS = 200;
 
+function addressesBot(text) {
+  const bot = String(process.env.BOT_USERNAME || '').toLowerCase();
+  const t = String(text || '').toLowerCase();
+  return (!!bot && t.includes(`@${bot}`)) || /dios[ _]?fua/.test(t);
+}
+
 function addToHistory(username, message, userId = null) {
   if (message.startsWith('!')) return;
   // No guardar mensajes del propio bot en el historial
@@ -93,6 +99,9 @@ function addToHistory(username, message, userId = null) {
   streamChatBuffer.push({ username, message: safe });
   if (streamChatBuffer.length > MAX_STREAM_BUFFER) streamChatBuffer.shift();
   addLoreSample(username, safe, userId);
+  // Lo que el usuario escribe en el chat también es contexto de su próxima mención (8-10 turnos de los últimos 10 min). Los
+  // mensajes dirigidos al bot no se guardan aquí: la mención los guarda con su respuesta.
+  if (userId && !addressesBot(safe)) addToUserConversation(userId, 'user', `${username}: ${safe}`, 'chat');
   lastChatMessageTime = Date.now();
   trackActiveUser(username, userId);
   const lc = (username || '').toLowerCase();
@@ -126,17 +135,19 @@ const userConversations = new Map();
 
 const sessionStart = Date.now();
 
-const MAX_CONV_TURNS = 5;
+const MAX_CONV_TURNS = 5; // 5 pares = 10 mensajes por usuario
 
 const MAX_CONV_AGE = 60 * 60 * 1000;
 
 // opts.origin ('diosfua' | 'mention'): solo los turnos de ese origen. Una mención no hereda los detalles de juegos que salieron
 // en un !dios_fua anterior (13-11: «Bahamut» reapareció en una mención que no hablaba de juegos).
-function getUserConversation(userId, { origin = null } = {}) {
+// opts.origins: varios orígenes a la vez (las menciones leen 'mention' y 'chat'); opts.maxAgeMs: antigüedad máxima
+function getUserConversation(userId, { origin = null, origins = null, maxAgeMs = MAX_CONV_AGE } = {}) {
   const conv = userConversations.get(userId) || [];
-  const cutoff = Date.now() - MAX_CONV_AGE;
+  const cutoff = Date.now() - maxAgeMs;
+  const allowed = origins || (origin ? [origin] : null);
   return conv
-    .filter((m) => m.ts > sessionStart && m.ts > cutoff && (!origin || !m.origin || m.origin === origin))
+    .filter((m) => m.ts > sessionStart && m.ts > cutoff && (!allowed || !m.origin || allowed.includes(m.origin)))
     .map(({ role, content }) => ({ role, content }));
 }
 

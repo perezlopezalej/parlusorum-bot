@@ -441,6 +441,7 @@ describe('runCohost con hechos', () => {
     });
     for (let i = 0; i < 4; i++) {
       state.resetBotHistory(); // sin parecido con el comentario anterior
+      state.resetAiUsage(); // en el directo los comentarios van separados por minutos: aquí, el cupo por minuto no cuenta
       assert.equal(await ai.runCohost(client, '#parlusorum', null), 'sent', `comentario ${i + 1}`);
     }
     assert.equal(new Set(heads).size, 4, heads.join(' | '));

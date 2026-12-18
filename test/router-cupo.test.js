@@ -164,3 +164,58 @@ describe('tasa de descarte por filtro', () => {
     assert.match(formatFilterStats({}), /sin mensajes/);
   });
 });
+
+describe('cupo diario por modelo (100 peticiones/día, reserva de 10)', () => {
+  const m120 = 'groq:openai/gpt-oss-120b';
+  const m20 = 'groq:openai/gpt-oss-20b';
+  const spend = (key, n, now = Date.now()) => {
+    const model = key.split(':')[1];
+    for (let i = 0; i < n; i++) state.startAiRequest('groq', model, 0, now);
+  };
+  test('a 90 peticiones el modelo cuenta como sin presupuesto; a 89 todavía no', () => {
+    const l = { key: m120 };
+    const t = Date.now();
+    spend(m120, 89, t - 2 * 60000); // fuera de la ventana del minuto
+    assert.equal(router.dayRequestsLeft(l, t), 11);
+    assert.equal(router.overBudget(l, 10, t), false);
+    spend(m120, 1, t - 2 * 60000);
+    assert.equal(router.dayRequestsLeft(l, t), 10);
+    assert.equal(router.overBudget(l, 10, t), false);
+    spend(m120, 1, t - 2 * 60000);
+    assert.equal(router.overBudget(l, 10, t), true);
+  });
+  test('la cabecera con menos de 10 peticiones restantes también cuenta', () => {
+    const l = { key: m120 };
+    const t = 5_000_000;
+    state.noteGroqLimits(m120, { remainingRequests: 9, resetRequestsMs: 60000 }, t);
+    assert.equal(router.overBudget(l, 1, t + 1000), true);
+    state.noteGroqLimits(m120, { remainingRequests: 40, resetRequestsMs: 60000 }, t);
+    assert.equal(router.overBudget(l, 1, t + 1000), false);
+  });
+  test('una mención pasa al 20b cuando al 120b le quedan menos de 10; lo espontáneo calla', async () => {
+    spend(m120, 95, Date.now() - 2 * 60000);
+    fake(ok);
+    await ask('mention');
+    assert.deepEqual(calls, ['openai/gpt-oss-20b']);
+    await assert.rejects(ask('cohost'), (e) => e.code === 'NO_QUOTA');
+    assert.equal(calls.length, 1, 'el cohost ni llama');
+  });
+  test('si todos están en reserva, la mención usa igualmente el primero', async () => {
+    for (const k of [m120, m20, 'groq:qwen/qwen3.8-27b']) spend(k, 95, Date.now() - 2 * 60000);
+    fake(ok);
+    await ask('mention');
+    assert.equal(calls.length, 1);
+  });
+  test('cuenta las peticiones por tipo y modelo', async () => {
+    fake(ok);
+    await ask('mention');
+    await ask('mention');
+    await ask('review');
+    const u = state.getAiKindUsage();
+    assert.equal(u.mention.total, 2);
+    assert.equal(u.review.total, 1);
+    assert.equal(u.mention.models[m120], 2);
+    state.resetAiStreamUsage();
+    assert.deepEqual(state.getAiKindUsage(), {});
+  });
+});

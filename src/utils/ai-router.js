@@ -5,10 +5,11 @@
 //   names: nicks extra a seudonimizar; generator: modelo que generó el texto (solo 'pick': el selector es de otra familia)
 //
 // Reparto por defecto. Se cambia con AI_CHAIN_<TIPO>=groq:modelo,…
-//   120b → 20b → qwen: los que necesitan más gracia (cohost, diosfua, quemeperdi, menciones y provocaciones; las menciones
+//   120b → 20b → qwen: los que necesitan más gracia (cohost, diosfua, quemeperdi, timer, recap, menciones y provocaciones; las menciones
 //   pasaron del 20b al 120b tras el directo del 11-11: sus respuestas repetían estructura y no pillaban los juegos de palabras)
-//   qwen → 20b → 120b:  alert, timer, hook, endstream, trivia, command
-//   Cada modelo tiene su cupo propio (8.000 tokens/min, 200.000/día): el reparto equilibra un directo de 6 horas (ver PROGRESS.md)
+//   qwen → 20b → 120b:  alert, hook (IA, solo con sucesos), endstream (lore y autoevaluación), trivia, command
+//   Cada modelo tiene su cupo propio (10 peticiones/min, 100/día, 8.000 tokens/min, 200.000/día): el reparto apunta a ≤75
+//   peticiones/día por modelo en un directo de 8 h (ver docs/presupuesto-groq.md)
 //   review (factcheck): 20b → reservas → 120b
 //   pick (selector de candidatos): solo modelos de otra familia que el generador (gpt-oss ↔ qwen)
 // Los nicks del chat salen a Groq como user1, user2… y se restauran en la respuesta (ai-pseudonym.js).
@@ -28,6 +29,7 @@ const {
   GROQ_MODEL_FALLBACKS,
   isReasoningModel,
   REASONING_HEADROOM,
+  REASONING_HEADROOM_BY_EFFORT,
 } = groqUtils;
 
 const GROUP = {
@@ -36,7 +38,8 @@ const GROUP = {
   cohost: 'groq',
   mention: 'groq',
   provocation: 'groq',
-  timer: 'light',
+  timer: 'groq', // resumen de media hora: el 120b (las preguntas fijas de los hooks no llaman a la IA)
+  recap: 'groq', // resumen de fin de stream (memory/handler.js): 1-2 llamadas al 120b
   hook: 'light',
   alert: 'light',
   endstream: 'light',
@@ -114,7 +117,13 @@ function defaultChain(kind, { generator } = {}) {
         (l) => modelFamily(l.model) !== modelFamily(generator || GROQ_MODEL),
       );
     default:
-      return groq([kind === 'diosfua' ? GROQ_MODEL_COMPOUND : GROQ_MODEL, GROQ_MODEL, ...GROQ_MODEL_FALLBACKS]);
+      // 120b → 20b → qwen: con menos de 10 peticiones de margen en el 120b, lo que pide una persona pasa al siguiente
+      return groq([
+        kind === 'diosfua' ? GROQ_MODEL_COMPOUND : GROQ_MODEL,
+        GROQ_MODEL,
+        ...GROQ_MODEL_FALLBACKS,
+        GROQ_MODEL_LIGHT,
+      ]);
   }
 }
 
@@ -150,11 +159,20 @@ function blockLink(l, err, now = Date.now()) {
 }
 
 // --- Presupuesto: saltar ANTES del 429 cuando el contador propio dice que no cabe ---
+// Límites reales de la cuenta, POR MODELO: 10 peticiones/min, 100/día, 8.000 tokens/min y 200.000/día. Lo que manda son las
+// peticiones (un directo de 8 h gasta ~60 en el 120b y solo ~23 % de los tokens). A un modelo con menos de RPD_RESERVE
+// peticiones de margen se le deja la reserva: lo espontáneo calla y lo que pide una persona pasa al siguiente modelo.
+const rpdLimit = () => num('AI_GROQ_RPD', 100);
+const rpdReserve = () => num('AI_GROQ_RPD_RESERVE', 10);
+function dayRequestsLeft(l, now = Date.now()) {
+  return rpdLimit() - state.getAiDayUsage(l.key, now).requests;
+}
 function overBudget(l, estTokens, now = Date.now()) {
   const minute = state.getAiMinuteUsage(l.key, now);
   if (
-    minute.requests >= Math.floor(num('AI_GROQ_RPM', 30) * 0.9) ||
-    minute.tokens + estTokens > num('AI_GROQ_TPM', 8000) * 0.85
+    minute.requests >= Math.floor(num('AI_GROQ_RPM', 10) * 0.9) ||
+    minute.tokens + estTokens > num('AI_GROQ_TPM', 8000) * 0.85 ||
+    dayRequestsLeft(l, now) < rpdReserve()
   )
     return true;
   // Cupo real que dijo Groq en la última respuesta (x-ratelimit-remaining-*), mientras siga vigente
@@ -162,7 +180,7 @@ function overBudget(l, estTokens, now = Date.now()) {
   return (
     !!real &&
     ((real.remainingTokens !== undefined && real.remainingTokens < estTokens) ||
-      (real.remainingRequests !== undefined && real.remainingRequests < 1))
+      (real.remainingRequests !== undefined && real.remainingRequests < rpdReserve()))
   );
 }
 
@@ -191,7 +209,8 @@ function buildRequest(l, params) {
   // Los parámetros de razonamiento dependen del modelo, no se arrastran a los de reserva
   if (isReasoningModel(l.model)) {
     p.reasoning_effort = rest.reasoning_effort || 'low';
-    if (rest.max_tokens) p.max_tokens = rest.max_tokens + REASONING_HEADROOM;
+    if (rest.max_tokens)
+      p.max_tokens = rest.max_tokens + (REASONING_HEADROOM_BY_EFFORT[p.reasoning_effort] ?? REASONING_HEADROOM);
   } else delete p.reasoning_effort;
   return p;
 }
@@ -219,6 +238,7 @@ async function attempt(l, params, { kind, maxRetries, maxDelayMs, timeoutMs, nam
   for (let n = 0; ; n++) {
     const est = Math.ceil(JSON.stringify(p.messages || []).length / EST_CHARS_PER_TOKEN) + (p.max_tokens || 100);
     const handle = state.startAiRequest(l.provider, l.model, est);
+    state.recordAiKind(kind, l.key);
     const t0 = Date.now();
     try {
       const result = await transports[l.provider](p, {
@@ -292,12 +312,18 @@ async function runChain(chain, kind, params, opts = {}) {
   throw lastErr;
 }
 
+// Peticiones que le quedan hoy al modelo principal de un tipo (para decidir si merece la pena un reintento)
+function aiRequestsLeft(kind, opts, now = Date.now()) {
+  return dayRequestsLeft(getChain(kind, opts)[0], now);
+}
+
 function aiChat(kind, params, opts) {
   return runChain(getChain(kind, opts), kind, params, opts);
 }
 
 module.exports = {
   aiChat,
+  aiRequestsLeft,
   runChain,
   getChain,
   backoffMs,
@@ -307,9 +333,11 @@ module.exports = {
   parseChain,
   orderChain,
   overBudget,
+  dayRequestsLeft,
   blockLink,
   blockDuration,
   setTransport,
+  buildRequest,
   modelFamily,
   GROUP,
 };

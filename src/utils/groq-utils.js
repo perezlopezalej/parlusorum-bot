@@ -20,6 +20,8 @@ const GROQ_MODEL_COMPOUND = process.env.GROQ_MODEL_COMPOUND || GROQ_MODEL;
 // entero y content vuelve vacio con finish_reason 'length'. Con effort 'low' el
 // razonamiento baja a ~15 tokens, y ademas se le suma holgura al presupuesto.
 const REASONING_HEADROOM = 64;
+// Con razonamiento medium (menciones) piensa bastante más: holgura mayor para que el texto no se quede sin tokens
+const REASONING_HEADROOM_BY_EFFORT = { low: REASONING_HEADROOM, medium: 320, high: 800 };
 const isReasoningModel = (model) => /gpt-oss/i.test(model || '');
 
 const TWITCH_MAX_LENGTH = 490;
@@ -144,6 +146,7 @@ module.exports = {
   truncate,
   isReasoningModel,
   REASONING_HEADROOM,
+  REASONING_HEADROOM_BY_EFFORT,
   TWITCH_MAX_LENGTH,
   GROQ_MODEL,
   GROQ_MODEL_FAST,
