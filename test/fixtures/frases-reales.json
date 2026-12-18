@@ -1306,5 +1306,68 @@
     "expect": {
       "rejected": false
     }
+  },
+  {
+    "id": "f1012-cohost-pao-wifi",
+    "filter": "cohost",
+    "input": "El chat está más perdido que Pao sin Wi‑Fi, ¿qué rayos ocurre? ¡FUA!",
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "note": "Directo del 10-12: rasgo inventado de Pao y «qué rayos» latinoamericano.",
+    "expect": {
+      "rejected": true
+    }
+  },
+  {
+    "id": "f1012-cohost-partiendo-de-risa",
+    "filter": "cohost",
+    "input": "El chat está partiendo de risa, ¡no paro!",
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "note": "Directo del 10-12: «partiendo de risa» es «partiéndose».",
+    "expect": {
+      "rejected": true
+    }
+  },
+  {
+    "id": "f1012-cohost-risas-sin-hecho",
+    "filter": "cohost",
+    "input": "¿De qué os reís, Lusorums? Contadme, que el FUA necesita guasa.",
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "facts": [
+      {
+        "id": "h1",
+        "tipo": "estado",
+        "texto": "Juegan a Grand Theft Auto VI y juega Manu",
+        "claves": ["juego", "jugando", "manu", "juega"]
+      }
+    ],
+    "hecho": "h1",
+    "note": "Directo del 10-12: preguntó de qué se reían sin que el chat se riera (el hecho de risas no se ofreció).",
+    "expect": {
+      "rejected": true
+    }
+  },
+  {
+    "id": "f1012-cohost-partiendose-ok",
+    "filter": "cohost",
+    "input": "El chat se parte con Manu y su paseo por Vice City, qué manera de guasa.",
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "note": "Directo del 10-12: con el hecho de risas ofrecido y la forma correcta pasa.",
+    "facts": [
+      {
+        "id": "h1",
+        "tipo": "chat",
+        "categoria": "risas",
+        "texto": "El chat se está riendo bastante",
+        "claves": ["chat", "risa", "parte"]
+      }
+    ],
+    "hecho": "h1",
+    "expect": {
+      "rejected": false
+    }
   }
 ]

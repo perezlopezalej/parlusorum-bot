@@ -594,6 +594,7 @@ describe('runCohost: tiempo una vez por hora, un candidato por hecho y pregunta 
     laugh(1);
     laugh(2);
     laugh(3);
+    laugh(10);
     await ai.runCohost(client, '#parlusorum', null);
     assert.match(generated().at(-1).messages[1].content, /El chat se está riendo bastante/);
     assert.equal(state.getFactUse('chat_risas').count, 1);
@@ -603,14 +604,25 @@ describe('runCohost: tiempo una vez por hora, un candidato por hecho y pregunta 
     laugh(4);
     laugh(5);
     laugh(6);
+    laugh(11);
     await ai.runCohost(client, '#parlusorum', null);
     assert.doesNotMatch(generated().at(-1).messages[1].content, /El chat se está riendo/);
 
-    // pasada la hora vuelve a poder salir
+    // las risas se espacian 2 horas: a la hora y pico aún no
     offset += 61 * 60000;
     laugh(7);
     laugh(8);
     laugh(9);
+    laugh(12);
+    await ai.runCohost(client, '#parlusorum', null);
+    assert.doesNotMatch(generated().at(-1).messages[1].content, /El chat se está riendo/);
+
+    // pasadas las dos horas vuelve a poder salir
+    offset += 60 * 60000;
+    laugh(13);
+    laugh(14);
+    laugh(15);
+    laugh(16);
     await ai.runCohost(client, '#parlusorum', null);
     assert.match(generated().at(-1).messages[1].content, /El chat se está riendo bastante/);
   });
@@ -618,14 +630,16 @@ describe('runCohost: tiempo una vez por hora, un candidato por hecho y pregunta 
 
 describe('temas del chat: una vez por hora (chatTopic con skip)', () => {
   const lines = (msg, users = ['a', 'b', 'c']) => users.map((username) => ({ username, message: msg }));
+  // risas de verdad: 3 usuarios y 4 líneas
+  const laughs = () => [...lines('jajajajaja'), ...lines('jajajaja', ['a'])];
   const NOW2 = 5_000_000_000;
 
   test('chatTopic salta las categorías bloqueadas y cae a la siguiente', () => {
-    const both = [...lines('jajajajaja'), ...lines('tienes que esquivar a la izquierda', ['d', 'e', 'f'])];
+    const both = [...laughs(), ...lines('tienes que esquivar a la izquierda', ['d', 'e', 'f'])];
     assert.equal(chatTopic(both, { player: 'Manu' }).categoria, 'consejos');
     assert.equal(chatTopic(both, { player: 'Manu', skip: ['consejos'] }).categoria, 'risas');
     assert.equal(chatTopic(both, { player: 'Manu', skip: ['consejos', 'risas'] }), null);
-    assert.equal(chatTopic(lines('jajajajaja'), { player: 'Manu', skip: ['risas'] }), null);
+    assert.equal(chatTopic(laughs(), { player: 'Manu', skip: ['risas'] }), null);
   });
 
   test('blockedChatTopics: bloqueadas durante una hora tras comentarse', () => {
@@ -633,12 +647,16 @@ describe('temas del chat: una vez por hora (chatTopic con skip)', () => {
     assert.deepEqual(blockedChatTopics(state.getFactUse, NOW2), []);
     state.markFactUse('chat_risas', NOW2 - 10 * 60000);
     assert.deepEqual(blockedChatTopics(state.getFactUse, NOW2), ['risas']);
-    assert.deepEqual(blockedChatTopics(state.getFactUse, NOW2 + 51 * 60000), []);
+    // las risas esperan 2 horas; el resto, una
+    assert.deepEqual(blockedChatTopics(state.getFactUse, NOW2 + 51 * 60000), ['risas']);
+    assert.deepEqual(blockedChatTopics(state.getFactUse, NOW2 + 121 * 60000), []);
+    state.markFactUse('chat_consejos', NOW2 - 10 * 60000);
+    assert.deepEqual(blockedChatTopics(state.getFactUse, NOW2 + 51 * 60000), ['risas']);
     state.resetBotHistory();
   });
 
   test('buildMomentFacts con skipChat no ofrece el tema bloqueado', () => {
-    const chatLines = lines('jajajajaja');
+    const chatLines = laughs();
     const base = { game: GAME, player: 'Manu', now: NOW2, chatLines };
     assert.ok(buildMomentFacts(base).some((f) => f.tipo === 'chat' && f.categoria === 'risas'));
     assert.ok(!buildMomentFacts({ ...base, skipChat: ['risas'] }).some((f) => f.tipo === 'chat'));

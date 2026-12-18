@@ -17,6 +17,7 @@ const {
   getUsedStructures,
   noteMentionFua,
   getMentionFuaHistory,
+  recordFilterDiscard,
 } = require('../utils/state');
 const factcheck = require('./factcheck');
 const { buildGameTemplate, buildPremiseReply } = require('./game-template');
@@ -38,7 +39,7 @@ const logger = require('../utils/logger');
 const { truncate } = require('../utils/groq-utils');
 const { aiChat } = require('../utils/ai-router');
 const { GENERAL_TEMPERATURE, getUserType, pickIdentityReply, pickInjectionReply, pickRandom } = require('./common');
-const { addToUserConversation, getUserConversation } = require('./chat-memory');
+const { addToUserConversation, getUserConversation, getChatWindow } = require('./chat-memory');
 const {
   buildContextText,
   buildRoleText,
@@ -274,13 +275,26 @@ async function checkPatternMatch(client, channel, tags, message) {
       // Solo los turnos de menciones: los detalles de juegos de un !dios_fua anterior no se arrastran aquí
       const userConv = getUserConversation(userId, { origin: 'mention' });
       const recentBot = getBotHistory();
-      const lastBot = recentBot.filter((e) => Date.now() - e.ts < 120000).slice(-1)[0]?.msg || '';
-      const recentToUser = userConv.filter((m) => m.role === 'assistant').map((m) => m.content);
       // Si responde a una pregunta del bot (en hilo o hecha hace menos de 5 min), el modelo la recibe como turno propio
       const botQuestion = botQuestionFor(tags, recentBot, { botNames: [process.env.BOT_USERNAME], now });
+      // Con una pregunta propia pendiente, el último mensaje del bot cuenta hasta 5 min (el hook de ese rato sigue siendo el contexto)
+      const lastBotWindowMs = botQuestion ? 5 * 60 * 1000 : 120000;
+      const lastBot = recentBot.filter((e) => Date.now() - e.ts < lastBotWindowMs).slice(-1)[0]?.msg || '';
+      const recentToUser = userConv.filter((m) => m.role === 'assistant').map((m) => m.content);
+      // «Contesta a usuario8»: sus últimos mensajes del chat (10 min) llegan como contexto para responder a lo que dijo
+      const targetName = quality.replyTargetOf(question);
+      const targetLines = targetName
+        ? getChatWindow(10 * 60 * 1000, Date.now())
+            .filter((m) => String(m.username || '').toLowerCase() === targetName.toLowerCase())
+            .slice(-2)
+            .map((m) => quality.cleanChatNoise(m.message))
+            .filter(Boolean)
+        : [];
+      const replyTo = targetLines.length ? { name: targetName, lines: targetLines } : null;
       const system = buildMentionSystem({
         lastBot,
         botQuestion,
+        replyTo,
         context: await buildContextText({ question }),
         role: await buildRoleText(userType, username, tags['user-id']),
         tone: buildToneText(question),
@@ -306,7 +320,11 @@ async function checkPatternMatch(client, channel, tags, message) {
               { role: 'user', content: `${username}: ${question}` },
             ],
           },
-          { maxRetries: 2, maxDelayMs: MENTION_MAX_RETRY_DELAY_MS, names: [username] },
+          {
+            maxRetries: 2,
+            maxDelayMs: MENTION_MAX_RETRY_DELAY_MS,
+            names: [username, ...(replyTo ? [replyTo.name] : [])],
+          },
         );
         const choice = response.choices[0];
         const currentGameName = (await getCurrentGame().catch(() => null))?.game || '';
@@ -329,6 +347,7 @@ async function checkPatternMatch(client, channel, tags, message) {
         });
         if (!check.ok) {
           fixKey = check.rule;
+          recordFilterDiscard('mencion', String(check.rule || 'otro').slice(0, 30));
           logger.info(`Mención descartada (${check.reason}): ${raw.slice(0, 80)}`);
           continue;
         }
@@ -337,11 +356,13 @@ async function checkPatternMatch(client, channel, tags, message) {
         const gameTalk = quality.talksAboutGames(`${question} ${raw}`, mentionGame?.game);
         if (gameTalk && quality.mentionsMechanics(raw)) {
           fixKey = 'juego';
+          recordFilterDiscard('mencion', 'mecanicas');
           continue;
         }
         const invented = gameTalk ? quality.unsupportedAttributes(raw, `Juego: ${mentionGame?.game || ''}`) : '';
         if (invented) {
           fixKey = 'juego';
+          recordFilterDiscard('mencion', 'juego_inventado');
           continue;
         }
         // Hablando del juego del directo: ni jefes, ni personajes ni lugares que nadie ha nombrado (no hay ficha delante)
@@ -355,6 +376,7 @@ async function checkPatternMatch(client, channel, tags, message) {
         if (detail) {
           logger.info(`Mención: detalle del juego sin respaldo («${detail}»)`);
           fixKey = 'juego';
+          recordFilterDiscard('mencion', 'detalle_juego');
           continue;
         }
         // Una sola llamada: datos del juego (solo si habla de videojuegos) y sentido/redacción
@@ -365,10 +387,12 @@ async function checkPatternMatch(client, channel, tags, message) {
         );
         if (review.discard) {
           fixKey = 'juego';
+          recordFilterDiscard('mencion', 'datos');
           continue;
         }
         if (review.nonsense) {
           fixKey = 'sentido';
+          recordFilterDiscard('mencion', 'sentido');
           continue;
         }
         // Modo sombra de la regla de lugares («¿qué parte del desierto…?»): solo se registra, la respuesta se envía igual

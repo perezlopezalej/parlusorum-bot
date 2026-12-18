@@ -408,7 +408,15 @@ function genderedGameTitle(text, game = '') {
 
 // «partir» sin «se» (15-11: «el chat no para de partir»): la expresión es «partirse». «a partir de» y «partir» a secas no se tocan
 const PARTIR_RE =
-  /(?<![\p{L}])(?:(?:para|paran|parar|deja|dejan|dejar)\s+de\s+partir|(?:est[aá]n?|sigue[n]?|anda[n]?)\s+partiendo(?!\s+de(?![\p{L}])))(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:para|paran|parar|deja|dejan|dejar)\s+de\s+partir|(?:est[aá]n?|sigue[n]?|anda[n]?)\s+partiendo(?!\s+de(?![\p{L}]))|partiendo\s+de\s+(?:la\s+)?risa)(?![\p{L}])/iu;
+
+// Rasgos o comparaciones inventadas de Manu y Pao («Pao sin Wi-Fi», «más lento que Manu»): solo salen por lo que hacen en los hechos
+const STREAMER_TRAIT_RE =
+  /(?<![\p{L}])(?:(?:Manu|Pao)\s+sin\s+(?!(?:el|la|los|las|un|una|su|sus|ni|parar|dejar)(?![\p{L}]))(?!\p{L}+(?:ar|er|ir|arse|erse|irse)(?![\p{L}]))\p{L}|m[aá]s\s+\p{L}+\s+que\s+(?:Manu|Pao)(?![\p{L}])|(?:Manu|Pao)\s+es\s+(?:el|la|un|una)\s+m[aá]s\s+\p{L})/iu;
+
+function streamerTrait(text) {
+  return STREAMER_TRAIT_RE.test(String(text || ''));
+}
 
 function partirWithoutSe(text) {
   return PARTIR_RE.test(String(text || ''));
@@ -711,6 +719,7 @@ module.exports = {
   completeGameTitle,
   genderedGameTitle,
   partirWithoutSe,
+  streamerTrait,
   claimsChatActivity,
   unlistedPlace,
   placeShadowNote,

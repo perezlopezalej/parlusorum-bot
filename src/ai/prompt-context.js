@@ -21,7 +21,7 @@ const { sanitizeForAI } = require('../utils/filter');
 const { getMemoryContext } = require('../memory/handler');
 const { getLoreTerms } = require('../lore/handler');
 const { playerLine, roleLine, dayLine } = require('./style');
-const { freshEmotes, asksAboutPastStream, looksLikeJoke, approxDuration } = require('./quality');
+const { freshEmotes, asksAboutPastStream, looksLikeJoke, isPlayfulInsult, approxDuration } = require('./quality');
 const { chatHistory, getCachedUserFacts } = require('./chat-memory');
 const { CREATOR_USERNAME, STREAMER_USERNAME } = require('./common');
 
@@ -198,6 +198,11 @@ function buildToneText(question) {
   if (looksLikeJoke(question))
     parts.push(
       'Te está contando un chiste o una broma absurda: ríete o síguela con una ocurrencia, sin tomártela en serio.',
+    );
+  // Un insulto de colegas («sinvergüenza», «majarón») se devuelve con otra pulla cariñosa
+  if (isPlayfulInsult(question))
+    parts.push(
+      'Te insulta de broma, como entre colegas: devuélvele una pulla cariñosa y sigue el juego, con tono de guasa.',
     );
   return parts.join(' ');
 }

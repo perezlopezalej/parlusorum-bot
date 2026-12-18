@@ -19,7 +19,7 @@ const {
   getNamedUsers,
 } = require('../utils/state');
 const { windowFacts } = require('../utils/narrative');
-const { chatTopic, blockedChatTopics, gameVocabulary, properNouns } = require('../ai/moment-facts');
+const { chatTopic, blockedChatTopics, buildTimerSummary, gameVocabulary, properNouns } = require('../ai/moment-facts');
 const { pickBest } = require('../ai/pick-best');
 const { canMakeRequest } = require('../utils/ratelimit');
 const channelConfig = require('../../config/channel.json');
@@ -181,7 +181,7 @@ async function runTimerIA(client) {
       const deathCount = getDeathCount();
       const facts = windowFacts(getStreamNarrative(), at, AI_TIMER_INTERVAL_MS);
       if (!facts.relevant && !chatTalk) break;
-      const summary = `Última media hora: ${facts.lines.length ? facts.lines.join('; ') : 'sin caídas ni jefes nuevos'}.${topic ? ` ${topic.texto}.` : ''} Total de caídas del directo hasta ahora: ${deathCount} (dato de apoyo; no hace falta citarlo).`;
+      const summary = buildTimerSummary({ lines: facts.lines, topic, deathCount });
       // Lo que ya se dijo en ese tramo (cohost incluido): el código comprueba el parecido, el prompt no lo cita
       const saidInWindow = getBotHistory()
         .filter((e) => at - e.ts <= AI_TIMER_INTERVAL_MS)
@@ -237,7 +237,7 @@ async function runTimerIA(client) {
       });
       if (!check.ok) {
         recordFilterDiscard('timer_ia', String(check.reason).slice(0, 30));
-        feedback = check.reason;
+        feedback = String(check.reason).slice(0, 60);
         logger.info(`Timer IA descartado (${check.reason}): ${out.slice(0, 80)}`);
         continue;
       }

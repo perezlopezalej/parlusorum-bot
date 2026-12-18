@@ -1170,5 +1170,39 @@
     "expect": {
       "year": 2019
     }
+  },
+  {
+    "id": "d1012-mencion-ps-one-tras-hook",
+    "informativo": true,
+    "turns": ["Ps one"],
+    "lastBot": "¿Qué consola os marcó de pequeños? 📼",
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "note": "10-12: «Ps one» responde al hook de las consolas; la respuesta sigue esa conversación (no es una frase suelta).",
+    "expect": {
+      "matchNone": ["no (?:te )?entiendo", "qué quieres decir"]
+    }
+  },
+  {
+    "id": "d1012-mencion-contesta-sin-verguenza",
+    "informativo": true,
+    "turns": ["Contesta a usuario8 sin vergüenza"],
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "note": "10-12: «sin vergüenza» es el modo de contestar, no el tema; no se repite la expresión.",
+    "expect": {
+      "matchNone": ["sin vergüenza"]
+    }
+  },
+  {
+    "id": "d1012-mencion-broma-sinverguenza",
+    "informativo": true,
+    "turns": ["No sinverguenza tu majaron"],
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "note": "10-12: insulto de colegas: se devuelve la pulla, sin dar las gracias, sin halagos y sin hablar de vergüenza.",
+    "expect": {
+      "matchNone": ["vergüenza", "gracias", "a tope"]
+    }
   }
 ]

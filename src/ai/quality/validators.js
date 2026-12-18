@@ -30,6 +30,7 @@ const {
   completeGameTitle,
   genderedGameTitle,
   partirWithoutSe,
+  streamerTrait,
   claimsChatActivity,
   unlistedPlace,
   anglicism,
@@ -127,7 +128,13 @@ function styleProblem(
   if (partirWithoutSe(t))
     return {
       rule: 'partir',
-      reason: 'usa «partir» sin «se»; la expresión es «partirse» («el chat se parte», «no paran de partirse»)',
+      reason:
+        'usa «partir» sin «se»; la expresión es «partirse» («el chat se parte», «no paran de partirse», «partiéndose de risa»)',
+    };
+  if (idioms && streamerTrait(t))
+    return {
+      rule: 'rasgo_streamer',
+      reason: 'Manu y Pao solo aparecen por lo que hacen en los hechos; cuéntalo sin atributos ni comparaciones suyas',
     };
   if (hasElongation(t))
     return { rule: 'ruido', reason: 'copia letras alargadas o ruido del chat ("parrrrr"); escribe palabras normales' };
@@ -278,6 +285,19 @@ function validateCohost(
       ok: false,
       rule: 'chat',
       reason: 'dice qué hace el chat y no está entre los hechos; habla de la partida o del FUA, no del chat',
+    };
+  // las risas del chat solo se cuentan si el hecho de risas se ofreció (10-12: «reís», «vibra la silla» sin que nadie se riera)
+  if (
+    facts.length &&
+    !facts.some((f) => f.categoria === 'risas' || /(?:ri[eéó]|risa)/i.test(f.texto || '')) &&
+    /(?<![\p{L}])(?:re[ií]s|r[ií]en|r[ií]endo|risas?|carcajadas?|partiéndose|se parten?|vibra\s+la\s+silla)(?![\p{L}])/iu.test(
+      text,
+    )
+  )
+    return {
+      ok: false,
+      rule: 'risas_sin_hecho',
+      reason: 'habla de risas del chat y no están entre los hechos; cuenta otro hecho de la lista',
     };
   // lugares de escenario que no salen de los hechos ni de la ficha (15-11: «cruzar el desierto»). Solo descarta con
   // `placeRule` activa (COHOST_PLACE_RULE=on); en modo sombra el cohost solo lo registra (ver cohost.js)

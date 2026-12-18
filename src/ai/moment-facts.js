@@ -99,15 +99,30 @@ function properNouns(text) {
 // opts.minUsers: usuarios distintos que debe tener la categoría (2; el resumen de media hora pide más)
 // opts.skip: categorías que no se ofrecen (ya salieron en la última hora); cae a la siguiente de la lista
 const CHAT_CATEGORIES = ['consejos', 'juego', 'animos', 'risas', 'preguntas'];
-function chatTopic(chatLines = [], { player = 'el streamer', gameWords = [], minUsers = MIN_USERS, skip = [] } = {}) {
+// Las risas piden más que el resto: 3 usuarios distintos y 4 líneas de risa seguidas (en los últimos 3 min si las líneas
+// traen `ts`). Con 2 usuarios riéndose el 10-12 se anunció «el chat se parte» sin que fuese cierto.
+const LAUGH_MIN_USERS = 3;
+const LAUGH_MIN_LINES = 4;
+const LAUGH_WINDOW_MS = 3 * 60 * 1000;
+function chatTopic(
+  chatLines = [],
+  { player = 'el streamer', gameWords = [], minUsers = MIN_USERS, skip = [], now = Date.now() } = {},
+) {
   const byCat = new Map();
+  const laughUsers = new Set();
+  let laughLines = 0;
   const wordUsers = new Map();
   let total = 0;
-  for (const { username, message } of chatLines) {
+  for (const { username, message, ts } of chatLines) {
     const user = String(username || '').toLowerCase();
     const cat = classifyLine(message, gameWords);
     total++;
     if (!cat) continue;
+    if (cat === 'risas') {
+      if (Number.isFinite(ts) && now - ts > LAUGH_WINDOW_MS) continue;
+      laughUsers.add(user);
+      laughLines++;
+    }
     if (!byCat.has(cat)) byCat.set(cat, new Set());
     byCat.get(cat).add(user);
     for (const w of gameWords) {
@@ -119,7 +134,11 @@ function chatTopic(chatLines = [], { player = 'el streamer', gameWords = [], min
   }
   if (total < 3) return null;
   // Prioridad: lo que más aporta al comentario primero
-  const cat = CHAT_CATEGORIES.find((c) => !skip.includes(c) && (byCat.get(c)?.size || 0) >= minUsers);
+  const enough = (c) =>
+    c === 'risas'
+      ? laughUsers.size >= Math.max(minUsers, LAUGH_MIN_USERS) && laughLines >= LAUGH_MIN_LINES
+      : (byCat.get(c)?.size || 0) >= minUsers;
+  const cat = CHAT_CATEGORIES.find((c) => !skip.includes(c) && enough(c));
   if (!cat) return null;
   const topWord = [...wordUsers.entries()]
     .filter(([, u]) => u.size >= MIN_USERS)
@@ -205,8 +224,12 @@ function factDue(lastAt, now = Date.now(), gapMs = FACT_GAP_MS) {
 
 // Cada tema del chat (risas, consejos…) se comenta como mucho una vez por hora: se guarda como hecho `chat_<categoria>`.
 // → categorías bloqueadas ahora (su último comentario fue hace menos de gapMs). getUse = state.getFactUse.
+// Las risas, como mucho cada 2 horas (una vez por stream corto).
+const LAUGH_GAP_MS = 2 * 60 * 60 * 1000;
 function blockedChatTopics(getUse, now = Date.now(), gapMs = FACT_GAP_MS) {
-  return CHAT_CATEGORIES.filter((c) => !factDue(getUse(`chat_${c}`).at, now, gapMs));
+  return CHAT_CATEGORIES.filter(
+    (c) => !factDue(getUse(`chat_${c}`).at, now, c === 'risas' ? Math.max(gapMs, LAUGH_GAP_MS) : gapMs),
+  );
 }
 
 // Dato de la ficha del juego para preguntar al chat cuando no hay sucesos ni charla que contar: la premisa (el resumen de
@@ -379,13 +402,29 @@ function renderFacts(facts) {
   return `<hechos>\n${facts.map((f) => `${f.id}. ${f.texto}`).join('\n')}\n</hechos>`;
 }
 
+// Texto de <resumen> del comentario de media hora. Las caídas y los jefes solo aparecen si ocurrieron: un «sin caídas»
+// o un total a cero invitan al modelo a hablar de caídas en un juego donde no se cae (GTA VI, 10-12).
+function buildTimerSummary({ lines = [], topic = null, deathCount = 0 } = {}) {
+  const parts = [];
+  if (lines.length) parts.push(lines.join('; '));
+  if (topic?.texto) parts.push(topic.texto);
+  if (!parts.length) return '';
+  const total =
+    deathCount > 0
+      ? ` Total de caídas del directo hasta ahora: ${deathCount} (dato de apoyo; no hace falta citarlo).`
+      : '';
+  return `Última media hora: ${parts.join('. ')}.${total}`;
+}
+
 module.exports = {
   buildMomentFacts,
+  buildTimerSummary,
   factDue,
   gameQuestion,
   FACT_GAP_MS,
   buildRecapFacts,
   chatTopic,
+  LAUGH_GAP_MS,
   blockedChatTopics,
   CHAT_CATEGORIES,
   classifyLine,

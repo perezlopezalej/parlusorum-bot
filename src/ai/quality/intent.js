@@ -321,6 +321,21 @@ function looksLikeJoke(text) {
   return JOKE_RES.some((re) => re.test(t));
 }
 
+// Insulto de colegas dirigido al bot («no sinverguenza tu majaron»): se sigue la broma, sin dar las gracias ni tomarlo en serio
+const PLAYFUL_INSULT_RE =
+  /\b(?:sinverguenza|majaron|majadero|golfo|granuja|bribon|pillin|canalla|tunante|zopenco|mendrugo|cenutrio|pedazo de (?:tonto|bobo|golfo))\b/;
+
+function isPlayfulInsult(text) {
+  const t = norm(text).replace(/\s+/g, ' ');
+  return PLAYFUL_INSULT_RE.test(t);
+}
+
+// «Contesta a usuario8 sin vergüenza»: a quién hay que contestar ('' si no lo pide). El nombre viene sin @.
+function replyTargetOf(text) {
+  const m = /\bcont[eé]sta(?:le|les|r)?\s+a\s+@?([\p{L}\p{N}_]{3,25})/iu.exec(String(text || ''));
+  return m ? m[1] : '';
+}
+
 // «¿Qué me puedes decir de este título?» (14-11: respondió «No sé a qué título te refieres»): sin nombre de juego, «este
 // título / este juego» es el del directo. Solo cuenta si además pide información (no «el juego está difícil»).
 const CURRENT_GAME_REF_RE = /\b(?:este|ese|el|del|al)\s+(?:titulo|juego|jueguito)\b|\bde que va (?:esto|esta cosa)\b/;
@@ -344,6 +359,8 @@ module.exports = {
   refersToCurrentGame,
   asksPremise,
   looksLikeJoke,
+  isPlayfulInsult,
+  replyTargetOf,
   reasksAnswer,
   asksAboutPastStream,
   asksBeyondSheet,

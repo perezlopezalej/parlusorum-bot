@@ -313,7 +313,7 @@ async function runCohost(client, channel, moment = null) {
     const chatLines = chatHistory
       .filter((m) => m.ts > now - 5 * 60 * 1000 && !isDirectedElsewhere(m.message))
       .slice(-25)
-      .map((m) => ({ username: m.username, message: m.message }));
+      .map((m) => ({ username: m.username, message: m.message, ts: m.ts }));
     // El rato de directo y la pregunta sobre el juego se ofrecen como mucho una vez por hora (13-11: 9 de 25 comentarios
     // hablaban del tiempo). La pregunta sale de la ficha de IGDB y solo entra si no hay sucesos ni charla que contar.
     const offerTime = factDue(getFactUse('tiempo').at, now);

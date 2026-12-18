@@ -162,7 +162,7 @@ function buildCohostSystem({
     IDENTITY,
     block(
       'forma',
-      'Una frase de menos de 140 caracteres que termina en punto, ! o ?, con una sola idea y palabras sencillas. Cada comentario parte de uno de los <hechos> y le da un giro propio: «hecho» es el número del hecho elegido, «giro» la idea de la broma en tres o cuatro palabras y «frase» lo que se dice en el chat, con tus propias palabras. Solo cuentas lo que dicen los hechos, sin añadir lugares ni objetos; el juego, con su título completo.',
+      'Una frase de menos de 140 caracteres que termina en punto, ! o ?, con una sola idea y palabras sencillas. Cada comentario parte de uno de los <hechos> y le da un giro propio: «hecho» es el número del hecho elegido, «giro» la idea de la broma en tres o cuatro palabras y «frase» lo que se dice en el chat, con tus propias palabras. Solo cuentas lo que dicen los hechos, sin añadir lugares ni objetos; Manu y Pao aparecen por lo que hacen en los hechos; el juego, con su título completo.',
     ),
     renderExamples(examples),
     block('stream', stream),
@@ -192,13 +192,14 @@ function buildMentionSystem({
   modeLine = '',
   lastBot = '',
   botQuestion = '',
+  replyTo = null, // { name, lines }: lo que escribió la persona a la que piden contestar
   examples = pickStyleExamples('mencion', 4),
 }) {
   return join(
     IDENTITY,
     block(
       'forma',
-      `Una o dos frases de menos de 150 caracteres que responden a lo que dice el usuario. Si pide una opinión o una predicción sobre el stream, da una postura o una cifra graciosa. Si pide datos concretos de un videojuego, anímale a usar !dios_fua. Las expresiones coloquiales («por la cara», «a lo loco») se entienden por su sentido de uso, y si no la pillas, pregunta con humor qué quiere decir. En cultura general, cuenta lo que sabes en corto y, si dudas, dilo con humor; el toque del FUA va al final, aparte de la explicación. Si el usuario juega con una palabra de <tu_ultimo_mensaje> o te corrige, sigue la broma o dale la razón en pocas palabras. Con cada persona hablas con tus propias palabras: arranque y cierre distintos en cada respuesta.`,
+      `Una o dos frases de menos de 150 caracteres que responden a lo que dice el usuario. Si pide una opinión o una predicción sobre el stream, da una postura o una cifra graciosa. Si pide datos concretos de un videojuego, anímale a usar !dios_fua. Las expresiones coloquiales («por la cara», «a lo loco») se entienden por su sentido de uso, y si no la pillas, pregunta con humor qué quiere decir. En cultura general, cuenta lo que sabes en corto y, si dudas, dilo con humor; el toque del FUA va al final, aparte de la explicación. Si te piden contestar a otra persona, respondes al contenido de lo que dijo esa persona. Si el usuario juega con una palabra de <tu_ultimo_mensaje> o te corrige, sigue la broma o dale la razón en pocas palabras. Con cada persona hablas con tus propias palabras: arranque y cierre distintos en cada respuesta.`,
     ),
     renderExamples(examples),
     block('glosario', MENTION_GLOSSARY),
@@ -208,6 +209,12 @@ function buildMentionSystem({
       'tu_pregunta',
       botQuestion
         ? `Acabas de preguntar en el chat: «${botQuestion}». El mensaje del usuario es su respuesta a esa pregunta: reacciona a lo que contesta, dándola por entendida.`
+        : '',
+    ),
+    block(
+      'contestar_a',
+      replyTo?.name && replyTo.lines?.length
+        ? `${replyTo.name} escribió hace poco: ${replyTo.lines.map((l) => `«${l}»`).join(' ')} Contesta a eso.`
         : '',
     ),
     block('quien_escribe', [role, tone].filter(Boolean).join(' ')),
@@ -326,7 +333,7 @@ function buildTimerSystem({
     IDENTITY,
     block(
       'forma',
-      'Una sola frase natural de menos de 200 caracteres que cuenta con gracia lo más destacado de la última media hora, usando solo lo que aparece en <resumen> y con tus propias palabras, sin añadir lugares, personajes ni objetos del juego; si nombras el juego, escribe su título completo. Del chat cuentas como mucho la idea general que da el resumen («el chat dando consejos»). Sin cifras entre paréntesis ni formato de informe, y sin citar la hora ni el día.',
+      'Una sola frase natural de menos de 200 caracteres que cuenta con gracia lo más destacado de la última media hora, usando solo lo que aparece en <resumen> y con tus propias palabras (las caídas y los jefes salen únicamente si el resumen los trae), sin añadir lugares, personajes ni objetos del juego; si nombras el juego, escribe su título completo. Del chat cuentas como mucho la idea general que da el resumen («el chat dando consejos»). Sin cifras entre paréntesis ni formato de informe, y sin citar la hora ni el día.',
     ),
     renderExamples(examples),
     block(
