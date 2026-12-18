@@ -1096,7 +1096,25 @@ function mergeGroqDay(saved, now = Date.now()) {
   return m.n;
 }
 
+// ─── Moderación (solo registro): perdonados y últimas señales de esta ejecución ─
+const forgivenBotIds = new Set();
+const MODERATION_RECENT_MAX = 30;
+const moderationRecent = [];
+
+const getForgivenBotIds = () => forgivenBotIds;
+const addForgivenBotId = (id) => forgivenBotIds.add(String(id));
+
+function pushModerationEntry(entry) {
+  moderationRecent.unshift(entry);
+  if (moderationRecent.length > MODERATION_RECENT_MAX) moderationRecent.length = MODERATION_RECENT_MAX;
+}
+const getModerationRecent = () => moderationRecent.slice();
+
 module.exports = {
+  getForgivenBotIds,
+  addForgivenBotId,
+  pushModerationEntry,
+  getModerationRecent,
   exportStreamCounters,
   mergeStreamCounters,
   exportGroqDay,

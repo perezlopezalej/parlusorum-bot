@@ -107,6 +107,14 @@
     "not_allowed": "@{username} no puedo borrar los datos de esa cuenta.",
     "cooldown": "@{username} espera un momento antes de repetirlo ⏳"
   },
+  "bots": {
+    "title": "🛡️ Señales de spam (solo registro, no se banea nada solo): ",
+    "empty": "@{username} no hay señales de spam registradas. 🛡️",
+    "mods_only": "@{username} solo mods.",
+    "usage": "@{username} uso: !bots para ver las últimas señales, o !bots perdonar y el nick",
+    "not_found": "@{username} no encuentro a {target}.",
+    "forgiven": "@{username} hecho: {target} queda fuera de la vigilancia de spam (30 días)."
+  },
   "lore": {
     "mods_only": "@{username} solo mods.",
     "usage": "@{username} uso: !lore para ver, !lore aprobar y el número, o !lore borrar y el número",

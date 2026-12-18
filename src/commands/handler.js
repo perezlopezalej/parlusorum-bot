@@ -181,6 +181,8 @@ async function handle(client, channel, tags, command, args, config) {
       return await require('../privacy/commands').handleForgetMe(client, channel, tags);
     case 'fua_olvidar':
       return await require('../privacy/commands').handleForgetUser(client, channel, tags, args, isMod);
+    case 'bots':
+      return await require('../moderation/commands').handleBots(client, channel, tags, args, isMod);
     case 'privacidad':
       return require('../privacy/commands').handlePrivacy(client, channel, tags);
     case 'comandos':

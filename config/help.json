@@ -28,6 +28,11 @@
     { "name": "privacidad", "help": "Qué guarda el bot, cuánto tiempo y cómo borrarlo." },
     { "name": "comandos", "help": "Lista de comandos disponibles." },
     { "name": "ayuda", "help": "Ayuda de un comando. Uso: !ayuda [comando]" },
+    {
+      "name": "bots",
+      "mod": true,
+      "help": "(Mods) Últimas señales de spam registradas (solo registro, no se banea nada solo). !bots perdonar y el nick lo excluye."
+    },
     { "name": "silencio", "mod": true, "help": "(Mods) Activa/desactiva todos los mensajes automaticos del bot." },
     {
       "name": "fua_callate",

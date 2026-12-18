@@ -449,6 +449,29 @@ async function getUserIdByLogin(login) {
   }
 }
 
+// created_at de varias cuentas (Helix GET /users, hasta 100 ids; sin scope). Devuelve Map id → Date, o null si falla.
+async function getUsersCreatedAt(ids) {
+  const list = [...new Set((ids || []).map(String).filter((i) => /^\d+$/.test(i)))].slice(0, 100);
+  if (!list.length) return new Map();
+  try {
+    const res = await helixFetch(`https://api.twitch.tv/helix/users?${list.map((i) => `id=${i}`).join('&')}`);
+    if (!res.ok) {
+      logger.warn(`getUsersCreatedAt: ${res.status}`);
+      return null;
+    }
+    const data = await res.json();
+    const out = new Map();
+    for (const u of data.data || []) {
+      const t = Date.parse(u.created_at);
+      if (Number.isFinite(t)) out.set(String(u.id), new Date(t));
+    }
+    return out;
+  } catch (e) {
+    logger.warn(`getUsersCreatedAt: ${e.message}`);
+    return null;
+  }
+}
+
 // --- Info del canal de un raider ---
 async function getChannelInfo(username) {
   try {
@@ -503,6 +526,7 @@ module.exports = {
   getFollowerCount,
   getChannelInfo,
   getUserIdByLogin,
+  getUsersCreatedAt,
   refreshBroadcasterToken,
   loadBroadcasterTokens,
   validateBotToken,

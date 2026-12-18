@@ -53,7 +53,7 @@ const { startStreamSession } = require('./src/utils/supabase');
 const memory = require('./src/memory/handler');
 const { wrapClientSay, setApiSender } = require('./src/utils/irc-ratelimit');
 const chatApi = require('./src/twitch/chat-api');
-const { checkNewUser } = require('./src/moderation/bot-detector');
+const { checkMessage: checkSpamSignals } = require('./src/moderation/bot-detector');
 const chatlog = require('./src/utils/chatlog');
 const { runWithOrigin, withOrigin } = chatlog;
 const { handleAuthStart, handleAuthCallback } = require('./src/auth');
@@ -392,7 +392,7 @@ client.on('message', async (channel, tags, message, self) => {
     processedMessages.add(msgId);
   }
 
-  checkNewUser(tags);
+  checkSpamSignals(tags, message).catch((e) => logger.warn(`Moderación: ${e.message}`));
   trackMessage();
 
   const msg = message.trim();
