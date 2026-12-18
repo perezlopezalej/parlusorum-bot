@@ -33,7 +33,7 @@ npm run backup | chatlog | forget -- <login> [--dry-run] | bot-token
 
 ## Decisiones que no se deducen del código
 
-- `bot_autoban_dry_run` es `true` **a propósito**: solo registra. No cambiarlo sin que se pida. `bot_whitelist` (channel.json): nunca se auto-banean.
+- El bot no banea ni expulsa solo (sin `banUser`, sin twitchbots.info): `bot_moderacion_modo` solo registra señales de spam en `moderation_log`. No añadir acciones automáticas sin que se pida. `bot_whitelist` (channel.json) y los protegidos de `src/moderation/whitelist.js` nunca entran.
 - Solo Groq (Gemini retirado: sus términos no permiten el nivel gratuito para usuarios del EEE). Todo sitio llama a `aiChat(tipo, params, { names })` sin elegir modelo; el router (`src/utils/ai-router.js`) reparte y salta de modelo. El texto generado pasa siempre por `src/ai/quality/`, el selector y el factcheck. Los nicks salen a Groq como `user1`, `user2`… (`ai-pseudonym.js`).
 - Groq retira modelos a menudo: consultar `GET https://api.groq.com/openai/v1/models` antes de cambiar `GROQ_MODEL*`. Los gpt-oss necesitan `reasoning_effort: 'low'` (lo fija el router).
 - Prompts (`src/ai/style.js`): todo en positivo y ninguna palabra o frase prohibida citada (las prohibiciones viven en `src/ai/quality/`); un reintento solo añade `<correccion>` en positivo.

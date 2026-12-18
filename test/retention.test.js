@@ -22,6 +22,10 @@ beforeEach(() => {
       { id: 1, created_at: ago(31 * D), kind: 'entry', payload: {}, user_keys: [] },
       { id: 2, created_at: ago(29 * D), kind: 'entry', payload: {}, user_keys: [] },
     ],
+    moderation_log: [
+      { id: 1, created_at: ago(31 * D), user_id: 'u1', username: 'a', kind: 'registro', signals: [] },
+      { id: 2, created_at: ago(29 * D), user_id: 'u2', username: 'b', kind: 'aviso', signals: [] },
+    ],
     users: [
       { user_id: 'u-viejo', username: 'viejo', last_seen: ago(400 * D), message_count: 50 },
       { user_id: 'u-medio', username: 'medio', last_seen: ago(120 * D), message_count: 20 },
@@ -57,6 +61,15 @@ describe('caducidad de datos', () => {
     await runRetention({ now: NOW });
     assert.deepEqual(
       fake.rows('quality_log').map((x) => x.id),
+      [2],
+    );
+  });
+
+  test('moderation_log: 30 días', async () => {
+    const r = await runRetention({ now: NOW });
+    assert.equal(r.moderation, 1);
+    assert.deepEqual(
+      fake.rows('moderation_log').map((x) => x.id),
       [2],
     );
   });

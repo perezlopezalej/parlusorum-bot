@@ -98,7 +98,7 @@
     "top_empty": "🏆 Aún no hay ranking de trivia. ¡Prueba con !trivia!"
   },
   "privacidad": {
-    "summary": "🔒 Privacidad: guardo el chat 24 horas y un registro de calidad con nombres anónimos 30 días. Los datos útiles (contadores, rachas) van por tu ID de Twitch y caducan tras 90 días sin actividad (los contadores, 1 año). La IA usa Groq (Estados Unidos, sin retención de datos). Borra todo lo tuyo con !fua_olvidame.",
+    "summary": "🔒 Privacidad: guardo el chat 24 horas y un registro de calidad con nombres anónimos y otro de señales de spam 30 días. Los datos útiles (contadores, rachas) van por tu ID de Twitch y caducan tras 90 días sin actividad (los contadores, 1 año). La IA usa Groq (Estados Unidos, sin retención de datos). Borra todo lo tuyo con !fua_olvidame.",
     "forgot_me": "@{username} listo: he borrado todos tus datos (chat, registro de calidad, estadísticas, memoria y lore que te mencione). Si sigues escribiendo, empiezo de cero. 💜",
     "forgot_user": "@{username} hecho: he borrado todos los datos de @{target}.",
     "forgot_error": "@{username} no he podido borrar todo ahora mismo. Inténtalo de nuevo en un rato o avisa a un mod.",

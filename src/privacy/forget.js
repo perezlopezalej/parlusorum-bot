@@ -156,6 +156,11 @@ async function forgetUser({
     return n;
   });
 
+  // 2b) Registro de moderación (30 días): por id y por nick
+  if (idList.length) await step('moderation_log (id)', () => remove('moderation_log', (q) => q.in('user_id', idList)));
+  if (nick)
+    await step('moderation_log (nick)', () => remove('moderation_log', (q) => q.ilike('username', likeEscape(nick))));
+
   // 3) Hechos, contadores y ficha de usuario
   if (idList.length) await step('user_facts', () => remove('user_facts', (q) => q.in('user_id', idList)));
   if (nick) await step('user_facts (nick antiguo)', () => remove('user_facts', (q) => q.eq('username', nick)));

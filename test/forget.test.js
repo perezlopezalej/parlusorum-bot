@@ -125,6 +125,12 @@ function seed() {
         user_keys: [],
       },
     ],
+    moderation_log: [
+      { id: 1, created_at: iso, user_id: A.id, username: A.display, kind: 'registro', signals: ['cuenta_nueva'] },
+      { id: 2, created_at: iso, user_id: B.id, username: B.display, kind: 'aviso', signals: ['enlace_primer_mensaje'] },
+      { id: 3, created_at: iso, user_id: 'otro', username: 'ana_pro', kind: 'perdon', signals: [] },
+      { id: 4, created_at: iso, user_id: C.id, username: C.display, kind: 'registro', signals: ['texto_repetido'] },
+    ],
     users: [
       { user_id: A.id, username: A.display, last_seen: iso, message_count: 10 },
       { user_id: B.id, username: B.display, last_seen: iso, message_count: 20 },
@@ -241,6 +247,11 @@ describe('forgetUser: borra todo lo de ese usuario y nada de otros', () => {
       fake.rows('quality_log').map((r) => r.id),
       [2, 5, 6],
       'quality_log: entradas de A (con id, con nick y compartidas) fuera',
+    );
+    assert.deepEqual(
+      fake.rows('moderation_log').map((r) => r.id),
+      [2, 4],
+      'moderation_log: señales de A por id y por nick fuera',
     );
     assert.equal(
       fake.rows('users').some((r) => r.user_id === A.id),

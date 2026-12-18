@@ -974,6 +974,36 @@ async function deleteChatLogBefore(isoDate) {
   return count || 0;
 }
 
+// ─── REGISTRO DE MODERACIÓN (30 días; ver moderation/bot-detector.js) ────────
+
+async function insertModerationLog(row) {
+  const db = getClient();
+  if (!db) return false;
+  const { error } = await db.from('moderation_log').insert(row);
+  if (error) throw error;
+  return true;
+}
+
+// Últimas entradas (más recientes primero); kinds opcional
+async function getModerationLog({ limit = 10, kinds = null, sinceIso = null } = {}) {
+  const db = getClient();
+  if (!db) return [];
+  let q = db.from('moderation_log').select('*');
+  if (kinds) q = q.in('kind', kinds);
+  if (sinceIso) q = q.gte('created_at', sinceIso);
+  const { data, error } = await q.order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+async function deleteModerationLogBefore(isoDate) {
+  const db = getClient();
+  if (!db) return 0;
+  const { error, count } = await db.from('moderation_log').delete({ count: 'exact' }).lt('created_at', isoDate);
+  if (error) throw error;
+  return count || 0;
+}
+
 // ─── ESTADO DEL BOT (silencio, BRB, contadores) ──────────────────────────────
 
 // Sin tabla (migración 009 sin aplicar) o sin Supabase: devuelve null / no guarda, nunca lanza
@@ -1014,6 +1044,9 @@ module.exports = {
   insertQualityLog,
   getSessionsWithoutQualityLog,
   deleteChatLogBefore,
+  insertModerationLog,
+  getModerationLog,
+  deleteModerationLogBefore,
   getLoreRows,
   upsertLoreRows,
   updateLoreStatus,
