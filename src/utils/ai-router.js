@@ -228,7 +228,7 @@ async function attempt(l, params, { kind, maxRetries, maxDelayMs, timeoutMs, nam
       state.finishAiRequest(handle, result?.usage);
       state.recordGroqTokens(l.model, result?.usage);
       persistCounters(); // el consumo y los contadores del stream sobreviven a un reinicio (con tope de 1 guardado / 30 s)
-      chatlog.noteAiCall(l.model, Date.now() - t0);
+      chatlog.noteAiCall(l.model, Date.now() - t0, kind);
       groqUtils.stripThinking(result);
       restoreResult(result, aliasMap);
       if (result && typeof result === 'object') result._ai = { provider: l.provider, model: l.model, kind };

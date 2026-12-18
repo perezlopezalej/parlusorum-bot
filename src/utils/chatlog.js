@@ -34,10 +34,13 @@ function withOrigin(origin, fn) {
 }
 
 // groq-utils anota cada petición: el modelo que respondió y la latencia acumulada
-function noteAiCall(model, latencyMs) {
+// kind: tipo de llamada del router. El modelo del registro es el que GENERÓ el texto: las llamadas de revisión y de selector
+// ('review', 'pick') suman latencia pero no pisan el modelo (10-12: las menciones salían como 20b y el cohost como qwen).
+const NON_GENERATOR_KINDS = new Set(['review', 'pick']);
+function noteAiCall(model, latencyMs, kind) {
   const s = als.getStore();
   if (!s) return;
-  s.model = model || s.model;
+  if (!NON_GENERATOR_KINDS.has(kind)) s.model = model || s.model;
   s.latencyMs += Math.max(0, Math.round(latencyMs || 0));
   s.aiCalls++;
 }

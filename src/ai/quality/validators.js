@@ -180,6 +180,8 @@ function validateAuto(text, { game = '' } = {}) {
   if (!text || text.length < 8) return { ok: false, reason: 'vacío o demasiado corto' };
   if (hasLatam(text)) return { ok: false, reason: 'usa expresiones latinoamericanas; escribe español de España' };
   if (isRobotRefusal(text)) return { ok: false, reason: 'suena a rechazo de robot' };
+  const english = anglicism(text, [game]);
+  if (english) return { ok: false, reason: ANGLICISM_REASON(english) };
   const style = styleProblem(text, { personal: false });
   if (style) return { ok: false, reason: style.reason };
   const title = gameNameReason(text, game);

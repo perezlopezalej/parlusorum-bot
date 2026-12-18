@@ -306,8 +306,7 @@ async function checkPatternMatch(client, channel, tags, message) {
               { role: 'user', content: `${username}: ${question}` },
             ],
           },
-          2,
-          { maxDelayMs: MENTION_MAX_RETRY_DELAY_MS },
+          { maxRetries: 2, maxDelayMs: MENTION_MAX_RETRY_DELAY_MS, names: [username] },
         );
         const choice = response.choices[0];
         const currentGameName = (await getCurrentGame().catch(() => null))?.game || '';
@@ -448,8 +447,7 @@ async function generateProvocationReply(username, question, maxChars) {
           { role: 'user', content: `${username}: ${question}` },
         ],
       },
-      1,
-      { maxDelayMs: PROVOCATION_MAX_RETRY_DELAY_MS },
+      { maxRetries: 1, maxDelayMs: PROVOCATION_MAX_RETRY_DELAY_MS, names: [username] },
     );
     const choice = response.choices[0];
     const text =

@@ -3,6 +3,7 @@ process.env.EVENTSUB_SECRET = process.env.EVENTSUB_SECRET || 'secreto-de-pruebas
 process.env.CHANNEL = process.env.CHANNEL || 'parlusorum';
 process.env.HOOK_INTERVAL_MS = '0';
 process.env.HOOK_SILENCE_MS = '0';
+process.env.NOTICE_MIN_GAP_MS = '0';
 process.env.COHOST_BOSS_SETTLE_MS = '40';
 process.env.AI_TIMER_INTERVAL_MS = '80';
 

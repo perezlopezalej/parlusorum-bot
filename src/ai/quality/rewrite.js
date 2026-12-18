@@ -59,7 +59,8 @@ const stripEmojiEnabled = () => /^(1|true|si|sí|on)$/i.test(process.env.TTS_QUI
 // Última capa antes de enviar: lo que se cuele con formato de pantalla pasa a palabras que el lector dice bien.
 // «2h 49m» → «2 horas y 49 minutos», «30s» → «30 segundos», «#7» → «número 7», «nº» → «número», «+3» → «3 más»,
 // « — », « · », « | » y «→» → coma, «buenisimas» → «buenísimas». No toca @nicks, !comandos ni emotes.
-function speakableText(text, { stripEmoji = stripEmojiEnabled() } = {}) {
+// keepDashes: la raya de diálogo de los chistes («— Oiga… — Dígame…») es parte del texto, no un adorno: no pasa a coma
+function speakableText(text, { stripEmoji = stripEmojiEnabled(), keepDashes = false } = {}) {
   if (typeof text !== 'string') return text;
   let t = text
     .replace(SPOKEN_HM_RE, (_, h, m) => spokenDuration(Number(h) * 60 + Number(m)))
@@ -70,7 +71,7 @@ function speakableText(text, { stripEmoji = stripEmojiEnabled() } = {}) {
     .replace(/(?<![\p{L}])n\.?[º°]\s*(?=\d)/giu, 'número ')
     .replace(/(?<![\p{L}])n\.?[º°](?![\p{L}])|№/giu, 'número')
     .replace(/(?<![\p{L}\p{N}_])\+(\d+)/gu, '$1 más')
-    .replace(/\s*[—–·|→➜➡]+\s*/gu, ', ')
+    .replace(keepDashes ? /\s*[·|→➜➡]+\s*/gu : /\s*[—–·|→➜➡]+\s*/gu, ', ')
     .replace(SPOKEN_ISIMO_RE, (_, stem, end) => `${stem}ísim${end}`);
   if (stripEmoji) t = t.replace(EMOJI_RE, '');
   return t

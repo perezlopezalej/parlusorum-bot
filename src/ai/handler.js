@@ -19,7 +19,7 @@ const {
   streamChatBuffer,
   updateLastChatTime,
 } = require('./chat-memory');
-const { checkChatHook, recentHooks, usedStaticHooks } = require('./hooks');
+const { checkChatHook, recentHooks, usedStaticHooks, hookLog } = require('./hooks');
 const { chisteCooldowns, handleChiste, handleQuestion } = require('./dios-fua');
 const { enqueueCohostMoment, runCohost, startEventCohost } = require('./cohost');
 const { handleShoutout } = require('./shoutout');
@@ -32,6 +32,7 @@ function resetStreamChatBuffer() {
   streamChatBuffer.length = 0;
   recentHooks.length = 0;
   usedStaticHooks.clear();
+  hookLog.length = 0;
   resetLoreSample();
 }
 

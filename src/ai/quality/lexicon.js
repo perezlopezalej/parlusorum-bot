@@ -8,7 +8,7 @@ const { wordRank } = require('./copy');
 
 // Léxico latinoamericano que no encaja con un chat de España
 const LATAM_RE =
-  /\b(pucha|puchas|qu[eé] onda|(?:la|esa|esta) onda|[oó]rale|[aá]ndale|chido|chida|ahorita|ch[eé]vere|bac[aá]n|g[uü]ey|wey|parce(?:r[oa]s?)?|enoj\w*|concha|boludo|che|vos|platicar|platicamos|padr[ií]simo|no manches|(?:est(?:oy|[aá]s?|[aá]n|amos|[aá]is)|and(?:o|as?|an|amos)|ponerse|se (?:pone|puso|ponen|pusieron)|(?:me|te|lo|la|nos|os|los|las) (?:pone|ponen|puso|pusieron)) (?:muy |re |tan |bien )?brav[oa]s?|queda(?:n|ba|ban|r[aá]n?)? chic[oa]s?)\b/i;
+  /\b(pucha|puchas|qu[eé] onda|(?:la|esa|esta) onda|[oó]rale|[aá]ndale|chido|chida|ahorita|ch[eé]vere|bac[aá]n|g[uü]ey|wey|parce(?:r[oa]s?)?|enoj\w*|concha|boludo|che|vos|platicar|platicamos|padr[ií]simo|no manches|qu[eé] rayos|(?:est(?:oy|[aá]s?|[aá]n|amos|[aá]is)|and(?:o|as?|an|amos)|ponerse|se (?:pone|puso|ponen|pusieron)|(?:me|te|lo|la|nos|os|los|las) (?:pone|ponen|puso|pusieron)) (?:muy |re |tan |bien )?brav[oa]s?|queda(?:n|ba|ban|r[aá]n?)? chic[oa]s?)\b/i;
 
 // Rechazos con voz de robot ("No puedo participar en eso", "Lo siento, no puedo ayudar")
 const ROBOT_REFUSAL_RE =

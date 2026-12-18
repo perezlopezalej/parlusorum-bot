@@ -35,7 +35,7 @@ const { buildTimerSystem, retryNote, dayLine } = require('../ai/style');
 const { truncate } = require('../utils/groq-utils');
 const { template } = require('../utils/plantillas');
 const redes = require('../commands/redes');
-const { nextFixedNotice, useKey, TIME_INTERVAL_MS, CHECK_INTERVAL_MS } = require('./fixed-notices');
+const { nextFixedNotice, useKey, TIME_INTERVAL_MS, CHECK_INTERVAL_MS, LAST_KEY } = require('./fixed-notices');
 const { aiChat } = require('../utils/ai-router');
 const MIN_CHAT_FOR_SUMMARY = 15; // mensajes en la ventana para contar solo de qué ha hablado el chat
 const MIN_USERS_FOR_TOPIC = 3; // usuarios distintos en el mismo tema para que entre en el resumen
@@ -122,12 +122,16 @@ function checkFixedNotices(client, list, now = Date.now()) {
     now,
     notices: list,
     lastAt: (k) => getFactUse(useKey(k)).at,
+    lastAnyAt: getFactUse(LAST_KEY).at,
     startedAt,
   });
   const notice = list.find((n) => n.kind === kind);
   const msg = notice?.message();
   if (!msg) return;
-  markFactUse(useKey(kind), now); // desde aquí cuenta el hueco de 20 minutos, aunque el mensaje espere en la cola
+  markFactUse(useKey(kind), now); // desde aquí cuenta el hueco de 30 minutos, aunque el mensaje espere en la cola
+  markFactUse(LAST_KEY, now);
+  // «¡Llevamos X de stream!» cuenta como comentario del rato de directo: el cohost no habla del tiempo en la hora siguiente
+  if (kind === 'tiempo') markFactUse('tiempo', now);
   enqueueTimerMessage(withOrigin('timer', () => client.say(`#${process.env.CHANNEL}`, truncate(msg))));
 }
 
@@ -293,7 +297,7 @@ async function runTimerIA(client) {
 function start(client, config) {
   const list = fixedNoticeList(config || {});
   lastMessages = new Array((config?.timers || []).length).fill('');
-  logger.info(`⏰ Avisos fijos iniciados (${list.length}: máx. uno cada 20 min)`);
+  logger.info(`⏰ Avisos fijos iniciados (${list.length}: máx. uno cada 30 min, hooks incluidos)`);
   fixedNoticeRef = setInterval(
     withOrigin('timer', () => checkFixedNotices(client, list)),
     CHECK_INTERVAL_MS,

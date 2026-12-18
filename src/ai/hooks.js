@@ -18,6 +18,7 @@ const {
   markFactUse,
   getUsedStructures,
   claimHookPause,
+  getFactUse,
 } = require('../utils/state');
 const { windowFacts } = require('../utils/narrative');
 const factcheck = require('./factcheck');
@@ -31,7 +32,8 @@ const { truncate } = require('../utils/groq-utils');
 const { aiChat } = require('../utils/ai-router');
 const { getViewersWithAppToken } = require('../eventsub');
 const { getEventSubLiveStatus } = require('./common');
-const { getLastChatTime } = require('./chat-memory');
+const { getLastChatTime, chatHistory } = require('./chat-memory');
+const { gapElapsed, LAST_KEY } = require('../timers/fixed-notices');
 
 // --- Conversation hooks --- game hooks enriquecidos con la ficha del juego + comentarios IA espontáneos
 let lastHookTime = 0;
@@ -71,6 +73,32 @@ function pickStaticHook({
   return { hook, isGame: games.includes(hook) };
 }
 
+// Hooks ignorados (10-12: 8 de 9 sin respuesta, en la última hora y media uno cada 10-15 min con el chat callado).
+// Un hook se da por respondido si alguien escribe en los 4 minutos siguientes. Con 2 ignorados seguidos el siguiente espera
+// 6 veces el intervalo; con 3, no sale ninguno hasta que el chat escriba 5 mensajes tras el último hook.
+const HOOK_REPLY_WINDOW_MS = 4 * 60 * 1000;
+const HOOK_IGNORED_SLOWDOWN = 6;
+const HOOK_REVIVE_MESSAGES = 5;
+const hookLog = []; // [{ at }] hooks de pregunta enviados en este directo (los más recientes al final)
+
+// history: [{ ts }] mensajes de usuarios. → nº de hooks ignorados seguidos al final (solo los cerrados: ya pasó su ventana)
+function ignoredHookStreak(hooks, history, now = Date.now(), windowMs = HOOK_REPLY_WINDOW_MS) {
+  let streak = 0;
+  for (let i = hooks.length - 1; i >= 0; i--) {
+    const { at } = hooks[i];
+    if (now - at < windowMs) continue; // aún puede recibir respuesta
+    if (history.some((m) => m.ts > at && m.ts <= at + windowMs)) break;
+    streak++;
+  }
+  return streak;
+}
+
+// Espera hasta el siguiente hook (Infinity: ninguno hasta que el chat reviva)
+function hookWaitMs({ streak = 0, base = HOOK_INTERVAL, messagesSince = 0 } = {}) {
+  if (streak >= 3) return messagesSince >= HOOK_REVIVE_MESSAGES ? base * HOOK_IGNORED_SLOWDOWN : Infinity;
+  return streak === 2 ? base * HOOK_IGNORED_SLOWDOWN : base;
+}
+
 // Con el 70 % de la lista de hooks fijos gastada, el intervalo entre hooks se duplica (quedan pocos y no deben sonar a bucle)
 const HOOK_SLOWDOWN_SHARE = 0.7;
 function hookIntervalMs(used, total, base = HOOK_INTERVAL) {
@@ -98,12 +126,21 @@ async function checkChatHook(client, channel) {
   if (isFreeCohostPaused(now)) return; // alguien pidió silencio: tampoco el hook anti-silencio (los timers fijos siguen)
   const silenceTime = now - getLastChatTime();
 
-  if (now - lastHookTime < hookIntervalMs(usedStaticHooks.size, hooksConfig.generic.length)) return;
+  const lastHook = hookLog[hookLog.length - 1];
+  const wait = hookWaitMs({
+    streak: ignoredHookStreak(hookLog, chatHistory, now),
+    base: hookIntervalMs(usedStaticHooks.size, hooksConfig.generic.length),
+    messagesSince: lastHook ? chatHistory.filter((m) => m.ts > lastHook.at).length : 0,
+  });
+  if (now - lastHookTime < wait) return;
+  // Un solo reloj con los avisos fijos: ni un hook a segundos de «¡Llevamos X de stream!» ni dos cosas en menos de 30 min
+  if (!gapElapsed(getFactUse(LAST_KEY).at, now)) return;
 
   // Si hay raid activa y el chat lleva al menos 1 min sin actividad, dar bienvenida a raiders
   if (isRaidActive() && silenceTime >= 60000) {
     if (!claimHookPause(getLastChatTime(), now)) return;
     lastHookTime = now;
+    markFactUse(LAST_KEY, now);
     client.say(
       channel,
       `👋 ¡Bienvenidos a los raiders de @${getRaidUsername()}! Si tenéis preguntas sobre el canal usad !dios_fua, y si os apetece un desafío probad !trivia 🔥`,
@@ -189,6 +226,8 @@ async function checkChatHook(client, channel) {
         markFactUse('muertes_total'); // el cohost no vuelve a hablar de caídas justo después
       }
       addBotMessage(text);
+      hookLog.push({ at: now });
+      markFactUse(LAST_KEY, now);
       client.say(channel, text, { origin: 'hook' });
       return;
     } catch (err) {
@@ -224,6 +263,10 @@ async function checkChatHook(client, channel) {
   if (!picked.hook) return;
   usedStaticHooks.add(picked.hook);
   if (picked.isGame) markStructure(GAME_HOOK_MARK);
+  // En el historial del bot: si alguien contesta («Ps one»), la mención recibe la pregunta como <tu_pregunta> (10-12)
+  addBotMessage(picked.hook);
+  hookLog.push({ at: now });
+  markFactUse(LAST_KEY, now);
   client.say(channel, picked.hook, { origin: 'hook' });
 }
 
@@ -233,6 +276,10 @@ module.exports = {
   checkChatHook,
   pickStaticHook,
   hookIntervalMs,
+  ignoredHookStreak,
+  hookWaitMs,
+  hookLog,
+  HOOK_REPLY_WINDOW_MS,
   fillHook,
   GAME_HOOK_MARK,
 };

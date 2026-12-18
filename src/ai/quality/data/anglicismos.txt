@@ -33,3 +33,5 @@ team | equipo
 challenge | reto
 squad | grupo
 crew | grupo
+gang | pandilla
+gangs | pandillas

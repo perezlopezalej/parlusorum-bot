@@ -1,10 +1,16 @@
 // Avisos fijos del canal (recordatorio del follow, redes y «¡Llevamos X de stream!»): un solo reloj los reparte.
-// 17-11: en 3,5 horas salieron 12 y el follow y el tiempo coincidieron con un minuto de diferencia. Ahora, como mucho uno cada
-// 20 minutos, nunca el mismo aviso dos veces seguidas y cada tipo con su propio intervalo (follow y redes 60 min, tiempo 90 min).
+// 17-11: en 3,5 horas salieron 12 y el follow y el tiempo coincidieron con un minuto de diferencia. 10-12: 14 avisos en 6 h 20
+// (uno cada 20 min) y un hook seis segundos después del aviso del tiempo. Ahora, como mucho uno cada 30 minutos (los hooks
+// cuentan: marcan `aviso:ultimo` igual que los avisos), nunca el mismo aviso dos veces seguidas y cada tipo con su propio
+// intervalo (follow 90 min, redes 120, tiempo 120).
 // Módulo puro: sin estado ni I/O. El último envío de cada aviso lo guarda el llamador (state.markFactUse, clave `aviso:<tipo>`).
 
-const MIN_GAP_MS = 20 * 60 * 1000; // entre dos avisos fijos cualesquiera
-const TIME_INTERVAL_MS = 90 * 60 * 1000; // «¡Llevamos X de stream!»
+const MIN_GAP_MS =
+  Number.isFinite(Number(process.env.NOTICE_MIN_GAP_MS ?? '')) && process.env.NOTICE_MIN_GAP_MS !== undefined
+    ? Number(process.env.NOTICE_MIN_GAP_MS)
+    : 30 * 60 * 1000; // entre dos avisos fijos o hooks cualesquiera (NOTICE_MIN_GAP_MS solo para pruebas)
+const TIME_INTERVAL_MS = 120 * 60 * 1000; // «¡Llevamos X de stream!»
+const LAST_KEY = 'aviso:ultimo'; // state.markFactUse: último aviso fijo O hook enviado
 const CHECK_INTERVAL_MS = 60 * 1000; // cada cuánto se comprueba si toca alguno
 
 const useKey = (kind) => `aviso:${kind}`;
@@ -12,7 +18,15 @@ const useKey = (kind) => `aviso:${kind}`;
 // notices: [{ kind, intervalMs }] en orden de preferencia; lastAt: kind → ms del último envío (0 = nunca en este stream);
 // startedAt: inicio del directo (un aviso que no ha salido aún cuenta desde ahí: el primero sale tras su intervalo completo).
 // → kind a enviar ahora, o null
-function nextFixedNotice({ now = Date.now(), notices = [], lastAt = () => 0, startedAt = 0, gapMs = MIN_GAP_MS } = {}) {
+// lastAnyAt: último envío de cualquier aviso o hook (un hook cuenta para el hueco, pero no para «nunca el mismo dos veces»)
+function nextFixedNotice({
+  now = Date.now(),
+  notices = [],
+  lastAt = () => 0,
+  startedAt = 0,
+  gapMs = MIN_GAP_MS,
+  lastAnyAt = 0,
+} = {}) {
   if (!notices.length || !startedAt) return null;
   const sentAt = (kind) => lastAt(kind) || 0;
   let lastAny = 0;
@@ -23,6 +37,7 @@ function nextFixedNotice({ now = Date.now(), notices = [], lastAt = () => 0, sta
       lastKind = kind;
     }
   }
+  if (lastAnyAt && now - lastAnyAt < gapMs) return null;
   if (lastAny && now - lastAny < gapMs) return null;
 
   let best = null;
@@ -36,4 +51,9 @@ function nextFixedNotice({ now = Date.now(), notices = [], lastAt = () => 0, sta
   return best ? best.kind : null;
 }
 
-module.exports = { nextFixedNotice, useKey, MIN_GAP_MS, TIME_INTERVAL_MS, CHECK_INTERVAL_MS };
+// ¿Puede salir ya un hook? Exige el hueco desde el último aviso fijo o hook (lastAnyAt = 0: ninguno en este directo)
+function gapElapsed(lastAnyAt, now = Date.now(), gapMs = MIN_GAP_MS) {
+  return !lastAnyAt || now - lastAnyAt >= gapMs;
+}
+
+module.exports = { nextFixedNotice, gapElapsed, useKey, MIN_GAP_MS, TIME_INTERVAL_MS, CHECK_INTERVAL_MS, LAST_KEY };

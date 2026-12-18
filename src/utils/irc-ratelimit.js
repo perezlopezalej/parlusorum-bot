@@ -105,7 +105,9 @@ async function _sendNext() {
       return false;
     }
     const lusorums = limitLusorums(
-      limitFillers(typeof rawMsg === 'string' ? speakable(oneLine(rawMsg)) : rawMsg),
+      limitFillers(
+        typeof rawMsg === 'string' ? speakable(oneLine(rawMsg), { keepDashes: meta?.origin === 'chiste' }) : rawMsg,
+      ),
       state.getLusorumsHistory(),
     );
     const msg = lusorums.text;

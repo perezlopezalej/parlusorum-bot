@@ -6,7 +6,7 @@ const messages = require('../../config/messages.json').redes;
 const COMMANDS = ['redes', 'discord', 'tiktok'];
 const USER_COOLDOWN_MS = 60 * 1000;
 const GLOBAL_COOLDOWN_MS = 30 * 1000;
-const REMINDER_INTERVAL_MS = parseInt(process.env.REDES_INTERVAL_MS || String(60 * 60 * 1000), 10);
+const REMINDER_INTERVAL_MS = parseInt(process.env.REDES_INTERVAL_MS || String(120 * 60 * 1000), 10);
 const MIN_UPTIME_MS = 10 * 60 * 1000;
 
 const isLink = (v) => typeof v === 'string' && /^https:\/\/\S+$/.test(v.trim());
