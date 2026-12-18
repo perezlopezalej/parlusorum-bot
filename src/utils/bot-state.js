@@ -11,6 +11,7 @@ const logger = require('./logger');
 const state = require('./state');
 const metrics = require('./metrics');
 const { sanitizePendingEnd } = require('./stream-session');
+const { sanitizeSegments } = require('./player-segments');
 
 const PLAYERS = ['manu', 'pao', 'ambos'];
 const SAVE_DEBOUNCE_MS = 1000;
@@ -30,6 +31,7 @@ function buildSnapshot(
     silenced,
     brbStart,
     player,
+    playerSegments,
     deaths,
     bosses,
     muteUntil,
@@ -56,6 +58,7 @@ function buildSnapshot(
     silenced: !!silenced,
     brbStart: brbStart || null,
     player: player || null,
+    ...(Array.isArray(playerSegments) && playerSegments.length ? { playerSegments } : {}),
     deaths: count(deaths),
     bosses: count(bosses),
     muteUntil: Number.isFinite(muteUntil) && muteUntil > now ? muteUntil : 0,
@@ -79,6 +82,7 @@ function restorableState(saved, { live, streamStartedAt }, now = Date.now()) {
     silenced: !!saved.silenced,
     brbStart: Number.isFinite(saved.brbStart) && saved.brbStart > 0 ? saved.brbStart : null,
     player: PLAYERS.includes(saved.player) ? saved.player : null,
+    playerSegments: sanitizeSegments(saved.playerSegments),
     deaths: count(saved.deaths),
     bosses: count(saved.bosses),
     // El silencio temporal solo se restaura si aún no ha caducado
@@ -102,6 +106,7 @@ function currentSnapshot() {
     silenced: state.isSilenced(),
     brbStart: state.isBrb() ? state.getBrbStart() : null,
     player: state.getPlayer(),
+    playerSegments: state.getPlayerSegments(),
     deaths: state.getDeathCount(),
     bosses: state.getBossCount(),
     muteUntil: state.getMuteUntil(),
@@ -165,6 +170,7 @@ async function restoreBotState(client, channel) {
     if (r.mode === 'reactivo') state.setBotMode('reactivo');
     if (r.brbStart) state.setBrbMode(true, client, channel, r.brbStart);
     if (r.player) state.setPlayer(r.player);
+    if (r.playerSegments.length) state.setPlayerSegments(r.playerSegments); // los tramos guardados mandan sobre el de ahora
     if (r.deaths > state.getDeathCount()) state.setDeathCount(r.deaths);
     if (r.bosses > state.getBossCount()) state.setBossCount(r.bosses);
     const countersRestored = state.mergeStreamCounters(r.counters) + metrics.mergeMetrics(r.counters?.metrics);

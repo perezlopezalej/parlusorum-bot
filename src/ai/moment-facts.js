@@ -358,6 +358,7 @@ function buildRecapFacts({
   player = 'el streamer',
   chatLines = [],
   ended = false,
+  shares = [], // [{ name, minutes }] cuando jugaron varios (utils/player-segments.recapPlayers)
 } = {}) {
   const facts = [];
   const push = (tipo, texto) => facts.push({ tipo, texto });
@@ -369,6 +370,10 @@ function buildRecapFacts({
         ? `Se jugó a ${game} y ${many ? 'jugaron' : 'jugó'} ${player}`
         : `Juegan a ${game} y ${many ? 'juegan' : 'juega'} ${player}`,
     );
+  if (shares.length > 1) {
+    const parts = shares.map((s) => `${s.name} ${ended ? 'jugó' : 'ha jugado'} ${approxDuration(s.minutes)}`);
+    push('estado', parts.length > 2 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts.join(' y '));
+  }
   if (Number.isFinite(minutes) && minutes > 0)
     push(
       'tiempo',

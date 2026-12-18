@@ -14,6 +14,7 @@ const { aiChat } = require('../utils/ai-router');
 const { onStreamEndLore } = require('../lore/handler');
 const { scrubNicks, nicksFromChatSample } = require('../privacy/names');
 const { buildRecapFacts, gameVocabulary } = require('../ai/moment-facts');
+const { recapPlayers } = require('../utils/player-segments');
 const { madridDateKey, relativeDayLabel } = require('../utils/stream-session');
 
 // Motivo de rechazo del resumen (null si vale): vacío, negativo, muertes como logro, género a ParLusorum, vida personal o texto basura.
@@ -100,8 +101,13 @@ async function generateStreamMemory(streamStats, chatSample) {
       : Date.now() - (Number(streamStats.durationMinutes) || 0) * 60000,
   );
   try {
-    const { game, durationMinutes, deathCount = 0, bosses = 0, player = 'manu', startedAt = null } = streamStats;
+    const { game, durationMinutes, deathCount = 0, bosses = 0, startedAt = null } = streamStats;
     const { endedAt = null } = streamStats;
+    // Si cambiaron de jugador con !juega, el resumen cuenta quién jugó y cuánto (y nadie «no juega»)
+    const { player, shares } =
+      Number.isFinite(startedAt) && Number.isFinite(endedAt) && streamStats.playerSegments?.length
+        ? recapPlayers(streamStats.playerSegments, startedAt, endedAt, streamStats.player || 'manu')
+        : { player: streamStats.player || 'manu', shares: [] };
 
     // Hechos escritos por el código: el modelo no recibe el chat (de ahí salieron «Pao en la grada» o «el chat de España»)
     const gameWords = gameVocabulary(game || '');
@@ -114,6 +120,7 @@ async function generateStreamMemory(streamStats, chatSample) {
       player: { pao: 'Pao', ambos: 'Manu y Pao' }[player] || 'Manu',
       chatLines: linesFromChatSample(chatSample),
       ended: true,
+      shares,
     });
     const recap = {
       facts,
@@ -125,6 +132,7 @@ async function generateStreamMemory(streamStats, chatSample) {
       channelGames: channelConfig.games_played || [],
       startedAt,
       endedAt,
+      shareMinutes: shares.map((s) => s.minutes),
     };
     const prompt = buildSummaryPrompt({ facts });
 

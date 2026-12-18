@@ -4,6 +4,7 @@ const messagesConfig = require('../../config/messages.json');
 const { getCurrentGame } = require('../twitch/api');
 const {
   getPlayer,
+  getPlayerSegments,
   isSilenced,
   getStreamNarrative,
   getBotHistory,
@@ -23,6 +24,7 @@ const { truncate, TWITCH_MAX_LENGTH } = require('../utils/groq-utils');
 const { aiChat } = require('../utils/ai-router');
 const { getUserType } = require('./common');
 const { streamChatBuffer } = require('./chat-memory');
+const { recapPlayers } = require('../utils/player-segments');
 const { buildRecapFacts, gameVocabulary, renderFacts } = require('./moment-facts');
 
 // --- !quemeperdi ---
@@ -90,7 +92,10 @@ async function handleQueMePerdi(client, channel, tags) {
     // Hechos escritos por el código (juego exacto, quién juega, rato, caídas, jefes y tema del chat por reglas): el modelo
     // no recibe ninguna línea del chat y la salida solo puede contar esto
     const bosses = getBossCount();
-    const player = getPlayer();
+    const startedAt = getStreamStartedAt();
+    const { player, shares } = startedAt
+      ? recapPlayers(getPlayerSegments(), startedAt, Date.now(), getPlayer())
+      : { player: getPlayer(), shares: [] };
     const gameWords = gameVocabulary(game || '');
     const recapFacts = buildRecapFacts({
       game,
@@ -100,6 +105,7 @@ async function handleQueMePerdi(client, channel, tags) {
       bosses,
       player: { pao: 'Pao', ambos: 'Manu y Pao' }[player] || 'Manu',
       chatLines: streamChatBuffer.map((m) => ({ username: m.username, message: m.message })),
+      shares,
     });
     const facts = recapFacts.map((f) => f.texto).join('. ');
     let text = '';

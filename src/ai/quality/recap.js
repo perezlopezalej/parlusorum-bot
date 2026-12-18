@@ -45,13 +45,14 @@ const HOURS_TOLERANCE = 0.75; // «casi cuatro horas» con tres horas y media va
 const MARATHON_MIN_MINUTES = 240;
 
 // → la expresión que no cuadra («cuatro horas», «maratón») o ''
-function wrongHours(text, minutes) {
+function wrongHours(text, minutes, also = []) {
   if (!Number.isFinite(minutes)) return '';
   const t = norm(text);
   for (const m of t.matchAll(HOURS_RE)) {
     const n = HOUR_WORDS[m[1]] ?? parseInt(m[1], 10);
     const value = n + (m[2] ? 0.5 : 0);
-    if (Math.abs(value - minutes / 60) > HOURS_TOLERANCE) return m[0];
+    // `also`: minutos de cada jugador cuando jugaron varios («Manu jugó unas cuatro horas»); cualquiera de ellos vale
+    if ([minutes, ...also].every((x) => Math.abs(value - x / 60) > HOURS_TOLERANCE)) return m[0];
   }
   const marathon = t.match(/\bmaraton\w*/);
   return marathon && minutes < MARATHON_MIN_MINUTES ? marathon[0] : '';
@@ -114,6 +115,7 @@ function recapProblem(
     channelGames = [],
     startedAt = null,
     endedAt = null,
+    shareMinutes = [],
   } = {},
 ) {
   const t = String(text || '');
@@ -144,7 +146,7 @@ function recapProblem(
       rule: 'chat_ajeno',
       reason: `habla del chat de otro sitio o de algo que no pasó («${foreign}»); el chat es el del canal, los Lusorums`,
     };
-  const hours = wrongHours(t, minutes);
+  const hours = wrongHours(t, minutes, shareMinutes);
   if (hours)
     return { rule: 'duracion', reason: `da una duración que no cuadra («${hours}»); di la que dan los hechos` };
   if (exactMinutes(t))

@@ -66,6 +66,7 @@ const {
   resetCohostStats,
   resetPlayer,
   getPlayer,
+  getPlayerSegments,
   getBossCount,
   resetFreeCohostPause,
 } = require('./utils/state');
@@ -607,6 +608,7 @@ function createEventSubHandler(client, channel, deps) {
           deathCount: getDeathCount(),
           bosses: getBossCount(),
           player: getPlayer(),
+          playerSegments: getPlayerSegments(),
           startedAt,
           endedAt,
           peakViewers: metrics.peakViewers || 0,

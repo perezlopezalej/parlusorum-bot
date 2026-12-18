@@ -1,5 +1,6 @@
 // Estado compartido entre módulos — evita dependencias circulares
 const { pruneNarrative, restoreNarrative, pruneHourly } = require('./narrative');
+const { addSegment, sanitizeSegments } = require('./player-segments');
 
 // --- Trivia ---
 let triviaActive = false;
@@ -756,10 +757,11 @@ setInterval(
 const PLAYERS = ['manu', 'pao', 'ambos'];
 const PLAYER_ALIASES = { 'los dos': 'ambos', ambas: 'ambos', 'los 2': 'ambos' };
 let currentPlayer = 'manu';
+let playerSegments = []; // tramos { player, from } de este stream (se abre uno con cada cambio de !juega)
 function getPlayer() {
   return currentPlayer;
 }
-function setPlayer(name) {
+function setPlayer(name, now = Date.now()) {
   const raw = String(name || '')
     .trim()
     .toLowerCase()
@@ -768,11 +770,19 @@ function setPlayer(name) {
     .replace(/\s+/g, ' ');
   const p = PLAYER_ALIASES[raw] || raw;
   if (!PLAYERS.includes(p)) return false;
+  if (p !== currentPlayer || !playerSegments.length) playerSegments = addSegment(playerSegments, p, now);
   currentPlayer = p;
   return true;
 }
 function resetPlayer() {
   currentPlayer = 'manu';
+  playerSegments = [];
+}
+function getPlayerSegments() {
+  return playerSegments.map((s) => ({ ...s }));
+}
+function setPlayerSegments(list) {
+  playerSegments = sanitizeSegments(list);
 }
 
 // --- Cohost libre en pausa (alguien pide al bot que se calle): hasta esa hora solo hablan los eventos y las menciones ---
@@ -1063,6 +1073,8 @@ module.exports = {
   getPlayer,
   setPlayer,
   resetPlayer,
+  getPlayerSegments,
+  setPlayerSegments,
   pauseFreeCohost,
   isFreeCohostPaused,
   resetFreeCohostPause,
