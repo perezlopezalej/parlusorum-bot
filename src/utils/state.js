@@ -638,6 +638,18 @@ function getFilterStats() {
   }
   return out;
 }
+// Avisos del modo sombra de la regla de lugares: en memoria hasta el fin del stream; luego van a quality_log (kind place_shadow)
+const MAX_PLACE_SHADOW = 200;
+let placeShadow = [];
+function recordPlaceShadow(entry) {
+  placeShadow = [...placeShadow, { ...entry, at: entry.at || Date.now() }].slice(-MAX_PLACE_SHADOW);
+}
+// Devuelve los avisos acumulados y vacía la lista
+function drainPlaceShadow() {
+  const out = placeShadow;
+  placeShadow = [];
+  return out;
+}
 function resetFilterStats() {
   filterDiscards.clear();
   filterSent.clear();
@@ -1151,6 +1163,8 @@ module.exports = {
   resetGroqLimits,
   recordFilterDiscard,
   recordFilterSent,
+  recordPlaceShadow,
+  drainPlaceShadow,
   getFilterStats,
   resetFilterStats,
   setSilenceMode,

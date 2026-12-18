@@ -15,6 +15,7 @@ const {
   addBotMessage,
   recordCohostAttempt,
   recordCohostSent,
+  recordPlaceShadow,
   getDeathCount,
   getBossCount,
   markStructure,
@@ -117,8 +118,8 @@ const RETRY_MIN_REQUESTS_LEFT = 30;
 const retryWorthwhile = (reason, left) =>
   left > RETRY_MIN_REQUESTS_LEFT && (/^quality:/.test(reason) || ['vacio', 'error'].includes(reason));
 
-// Regla de lugares («cruzar el desierto» sin que salga de los hechos): en modo SOMBRA no descarta nada y solo deja en bot.log
-// «se habría descartado por lugar: …». Se activa con COHOST_PLACE_RULE=on cuando los avisos de un par de directos cuadren.
+// Regla de lugares («cruzar el desierto» sin que salga de los hechos): en modo SOMBRA no descarta nada y deja el aviso en bot.log
+// («se habría descartado por lugar: …») y en quality_log (kind place_shadow), solo del comentario enviado. Se activa con COHOST_PLACE_RULE=on cuando los avisos de un par de directos cuadren.
 const PLACE_RULE_ACTIVE = String(process.env.COHOST_PLACE_RULE || '').toLowerCase() === 'on';
 
 // --- Co-host ---
@@ -506,13 +507,6 @@ async function runCohost(client, channel, moment = null) {
         },
       );
       for (const f of failures) logger.info(`Co-host descartado (${f.reason}): ${f.text.slice(0, 80)}`);
-      if (!PLACE_RULE_ACTIVE) {
-        // modo sombra: se avisa de los lugares que no salen de los hechos sin descartar el candidato
-        for (const r of ranked) {
-          const place = quality.unlistedPlace(r.text, [...attemptCtx.facts.map((f) => f.texto), game, gameFacts]);
-          if (place) logger.info(`Co-host: se habría descartado por lugar: «${place}» en «${r.text.slice(0, 80)}»`);
-        }
-      }
       if (ranked.length) {
         // Un modelo pequeño elige el mejor comparándolos con los mismos hechos, o dice que ninguno vale (entonces se calla)
         const pick = await pickBest(
@@ -580,6 +574,20 @@ async function runCohost(client, channel, moment = null) {
     if (sentFact?.muertes === 'total' || (sentFact?.muertes && quality.citesDeathCount(reply, deathCount)))
       markFactUse('muertes_total', now);
     client.say(channel, reply, { origin: 'cohost' });
+    if (!PLACE_RULE_ACTIVE) {
+      // modo sombra: solo el comentario enviado; avisa si nombra un lugar que no sale de los hechos, el juego ni la ficha
+      const place = quality.unlistedPlace(reply, [
+        ...(moment ? momentFacts.slice(0, 1) : momentFacts).map((f) => f.texto),
+        game,
+        gameFacts,
+      ]);
+      if (place) {
+        logger.info(
+          `Co-host: se habría descartado por lugar: «${place}» (enviado, juego: ${game || 'desconocido'}): ${reply}`,
+        );
+        recordPlaceShadow({ origin: 'cohost', place, text: reply, game, sent: true });
+      }
+    }
     addBotMessage(reply);
     addCohostText(kindKey, reply);
     for (const key of quality.streamMarks(reply, game)) markStructure(key);

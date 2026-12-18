@@ -96,6 +96,7 @@ function buildQualityLog(
     secret,
     metrics = null,
     report = null,
+    placeNotes = [],
     before = CONTEXT_BEFORE,
     after = CONTEXT_AFTER,
   } = {},
@@ -163,7 +164,20 @@ function buildQualityLog(
     },
     user_keys: [],
   };
-  return { entries, summary };
+  // Avisos de lugar del modo sombra: sin datos de usuarios (user_keys vacío), así que !fua_olvidame no tiene que tocarlos.
+  // El texto pasa por el seudonimizador del stream por si cita algún nick.
+  const places = (placeNotes || []).map((n) => ({
+    payload: {
+      origin: String(n.origin || 'otro'),
+      place: String(n.place || ''),
+      text: pseudo.text(n.text),
+      game: n.game ? String(n.game) : null,
+      sent: Boolean(n.sent),
+      t: Number.isFinite(n.at) ? new Date(n.at).toISOString().slice(11, 19) : null,
+    },
+    user_keys: [],
+  }));
+  return { entries, summary, places };
 }
 
 // Texto legible del registro (filas de quality_log) para `npm run chatlog`
@@ -191,6 +205,7 @@ function formatQualityLog(rows) {
   const out = [];
   const summary = rows.filter((r) => r.kind === 'summary');
   const entries = rows.filter((r) => r.kind === 'entry');
+  const places = rows.filter((r) => r.kind === 'place_shadow');
   for (const r of summary) {
     out.push('=== RESUMEN DEL STREAM ===');
     out.push(JSON.stringify(r.payload, null, 2));
@@ -201,6 +216,16 @@ function formatQualityLog(rows) {
     out.push('=== LATENCIA POR ORIGEN (llamadas a la IA de cada mensaje, ms) ===');
     for (const [o, v] of Object.entries(lat).sort((a, b) => b[1].n - a[1].n))
       out.push(`${o}: n=${v.n} p50=${v.p50} p95=${v.p95}`);
+    out.push('');
+  }
+  if (places.length) {
+    out.push('=== AVISOS DE LUGAR (modo sombra: se habrían descartado) ===');
+    for (const r of places) {
+      const p = r.payload || {};
+      out.push(
+        `${p.t || '--:--:--'} [${p.origin}] «${p.place}» (${p.sent ? 'enviado' : 'no enviado'}, juego: ${p.game || 'desconocido'}): ${String(p.text ?? '').replace(/\r?\n/g, ' ')}`,
+      );
+    }
     out.push('');
   }
   entries.forEach((r, i) => {
@@ -236,10 +261,11 @@ async function persistStream({
   rows,
   metrics = null,
   report = null,
+  placeNotes = [],
   botName,
   db = require('../utils/supabase'),
 }) {
-  const built = buildQualityLog(rows, { botName, metrics, report });
+  const built = buildQualityLog(rows, { botName, metrics, report, placeNotes });
   const date = streamDate(rows);
   const toRow = (kind, x) => ({
     session_id: sessionId ?? null,
@@ -248,7 +274,11 @@ async function persistStream({
     payload: x.payload,
     user_keys: x.user_keys,
   });
-  const out = [...built.entries.map((e) => toRow('entry', e)), toRow('summary', built.summary)];
+  const out = [
+    ...built.entries.map((e) => toRow('entry', e)),
+    ...built.places.map((p) => toRow('place_shadow', p)),
+    toRow('summary', built.summary),
+  ];
   await db.insertQualityLog(out);
   return out.length;
 }

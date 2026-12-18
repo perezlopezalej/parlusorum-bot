@@ -1,7 +1,7 @@
 // Menciones al bot, provocaciones y orden de callarse.
 const channelConfig = require('../../config/channel.json');
 const messagesConfig = require('../../config/messages.json');
-const { getCurrentGame } = require('../twitch/api');
+const { getCurrentGame, lookupGameInfo } = require('../twitch/api');
 const {
   getChatterNames,
   getPlayer,
@@ -18,6 +18,7 @@ const {
   noteMentionFua,
   getMentionFuaHistory,
   recordFilterDiscard,
+  recordPlaceShadow,
 } = require('../utils/state');
 const factcheck = require('./factcheck');
 const { buildGameTemplate, buildPremiseReply } = require('./game-template');
@@ -226,6 +227,7 @@ async function checkPatternMatch(client, channel, tags, message) {
       ? Math.min(160, modeConfig.max_chars ?? 160)
       : Math.min(MENTION_MAX_CHARS, modeConfig.max_chars ?? MENTION_MAX_CHARS);
     let answer = '';
+    let placeShadowNote = null; // aviso del modo sombra de lugares de la respuesta de la IA (se registra al enviarla o descartarla)
     let fromAI = false; // solo el texto generado por el modelo pasa por el límite del «FUA» final; las plantillas fijas salen tal cual
 
     // "Cuéntame de qué va Silent Hill F": se busca el juego en IGDB y se responde con esos datos (sin IA que pueda inventar).
@@ -296,11 +298,12 @@ async function checkPatternMatch(client, channel, tags, message) {
             .filter(Boolean)
         : [];
       const replyTo = targetLines.length ? { name: targetName, lines: targetLines } : null;
+      const contextText = await buildContextText({ question });
       const system = buildMentionSystem({
         lastBot,
         botQuestion,
         replyTo,
-        context: await buildContextText({ question }),
+        context: contextText,
         role: await buildRoleText(userType, username, tags['user-id']),
         tone: buildToneText(question),
         emoteLine: emoteLineFor(
@@ -405,14 +408,22 @@ async function checkPatternMatch(client, channel, tags, message) {
           continue;
         }
         // Modo sombra de la regla de lugares («¿qué parte del desierto…?»): solo se registra, la respuesta se envía igual
-        const placeNote = quality.placeShadowNote(raw, [
+        const placeAllowed = [
           question,
           botQuestion,
           lastBot,
           mentionGame?.game || '',
           ...userConv.map((m) => m.content),
-        ]);
-        if (placeNote) logger.info(`Mención: ${placeNote} en «${raw.slice(0, 80)}»`);
+        ];
+        let place = quality.unlistedPlace(raw, placeAllowed);
+        if (place) {
+          // antes de avisar, se mira también el contexto del prompt (hechos usados) y la ficha del juego, como hace el cohost
+          const sheet = mentionGame?.game
+            ? (await lookupGameInfo(mentionGame.game, { detail: true }).catch(() => ({}))).info
+            : null;
+          place = quality.unlistedPlace(raw, [...placeAllowed, contextText, factcheck.gameFactsText(sheet)]);
+        }
+        placeShadowNote = place ? { origin: 'mencion', place, text: raw, game: mentionGame?.game || '' } : null;
         answer = raw;
         fromAI = true;
       }
@@ -426,7 +437,18 @@ async function checkPatternMatch(client, channel, tags, message) {
       addToUserConversation(userId, 'assistant', answer, 'mention');
     }
 
+    // Modo sombra de la regla de lugares: se registra una sola vez, con si la respuesta llegó a enviarse o no
+    const logPlaceShadow = (sent) => {
+      if (!placeShadowNote) return;
+      const n = placeShadowNote;
+      placeShadowNote = null;
+      logger.info(
+        `Mención: se habría descartado por lugar: «${n.place}» (${sent ? 'enviado' : 'no enviado'}, juego: ${n.game || 'desconocido'}): ${n.text}`,
+      );
+      recordPlaceShadow({ ...n, sent });
+    };
     if (isStale(startedAt, Date.now(), MENTION_MAX_AGE_MS)) {
+      logPlaceShadow(false);
       logger.info(
         `Respuesta a ${username} descartada por tardía (${Math.round((Date.now() - startedAt) / 1000)} s): ${String(answer).slice(0, 60)}`,
       );
@@ -446,6 +468,7 @@ async function checkPatternMatch(client, channel, tags, message) {
       getBotHistory().map((e) => e.msg),
     );
     client.say(channel, out, undefined, { expiresAt: startedAt + MENTION_MAX_AGE_MS });
+    logPlaceShadow(true);
     const sent = out.replace(/^@\S+\s*/, '');
     addBotMessage(sent);
     if (fromAI) markStructure(quality.closingMark(sent)); // la coletilla final no se repite en el stream

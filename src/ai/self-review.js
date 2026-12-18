@@ -7,6 +7,7 @@
 const quality = require('./quality');
 const reactions = require('./reactions');
 const logger = require('../utils/logger');
+const { drainPlaceShadow } = require('../utils/state');
 
 const MAX_FLAGGED = 12;
 const MAX_REPORT_CHARS = 800;
@@ -58,6 +59,7 @@ async function reviewStream({ sessionId, metrics = null, botName = process.env.B
   try {
     const { getSessionChatLog } = require('../utils/supabase');
     const { persistStream } = require('../privacy/quality-log');
+    const placeNotes = drainPlaceShadow(); // avisos de lugar del stream (modo sombra); se vacían aunque no haya chat que guardar
     if (!sessionId) return null;
     const rows = await getSessionChatLog(sessionId);
     if (!rows.length) {
@@ -83,7 +85,14 @@ async function reviewStream({ sessionId, metrics = null, botName = process.env.B
     }
     logger.info(`📝 Autorrevisión del bot: ${report.replace(/\s*\n\s*/g, ' / ')}`);
     // Registro de calidad de 30 días (nicks seudonimizados) con las métricas del stream; el chat completo caduca a las 24 h
-    await persistStream({ sessionId, rows, metrics: { ...(metrics || {}), flagged: flagged.length }, report, botName });
+    await persistStream({
+      sessionId,
+      rows,
+      metrics: { ...(metrics || {}), flagged: flagged.length },
+      report,
+      placeNotes,
+      botName,
+    });
     return { summary, flagged, report };
   } catch (e) {
     logger.warn(`Autorrevisión: ${e.message}`);

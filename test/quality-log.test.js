@@ -171,6 +171,51 @@ describe('registro de calidad: persistencia y recuperación', () => {
     assert.equal(fake.rows('quality_log')[0].stream_date, '2026-11-10');
   });
 
+  test('persistStream guarda los avisos de lugar (place_shadow) sin user_keys y con el texto seudonimizado', async () => {
+    const rows = fake.rows('chat_log');
+    const nick = rows.find((r) => !r.is_bot).username;
+    const saved = await ql.persistStream({
+      sessionId: 7,
+      rows,
+      db: supabase,
+      botName: 'dios_fua',
+      placeNotes: [
+        {
+          origin: 'cohost',
+          place: 'desierto',
+          text: `cruzando el desierto, ${nick}`,
+          game: 'Hades',
+          sent: true,
+          at: T0,
+        },
+        { origin: 'mencion', place: 'isla', text: 'la isla', game: '', sent: false },
+      ],
+    });
+    assert.equal(saved, 5);
+    const places = fake.rows('quality_log').filter((r) => r.kind === 'place_shadow');
+    assert.equal(places.length, 2);
+    for (const p of places) assert.deepEqual(p.user_keys, []);
+    assert.equal(places[0].payload.origin, 'cohost');
+    assert.equal(places[0].payload.sent, true);
+    assert.equal(places[0].payload.game, 'Hades');
+    assert.doesNotMatch(places[0].payload.text, new RegExp(nick));
+    assert.equal(places[1].payload.game, null);
+    assert.match(
+      ql.formatQualityLog(fake.rows('quality_log')),
+      /AVISOS DE LUGAR[\s\S]*«desierto» \(enviado, juego: Hades\)/,
+    );
+  });
+
+  test('el estado acumula los avisos de lugar y los vacía al pedirlos', () => {
+    const state = require('../src/utils/state');
+    state.drainPlaceShadow();
+    state.recordPlaceShadow({ origin: 'cohost', place: 'selva', text: 'x', sent: true });
+    const got = state.drainPlaceShadow();
+    assert.equal(got.length, 1);
+    assert.ok(got[0].at > 0);
+    assert.deepEqual(state.drainPlaceShadow(), []);
+  });
+
   test('catchUp genera el registro de sesiones antiguas sin resumen, y solo una vez', async () => {
     const now = T0 + 20 * 3600_000; // el chat tiene 20 h
     assert.equal(await ql.catchUp({ now, db: supabase }), 1);

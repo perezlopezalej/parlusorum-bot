@@ -195,11 +195,13 @@ test('placeShadowNote: avisa del lugar que no sale de lo dicho, sin descartar; v
   assert.equal(quality.placeShadowNote('Qué bien te lo montas en el mapa.', ['En los dos']), '');
 });
 
-test('mentions.js solo registra el aviso de lugares: no lo usa para descartar', () => {
+test('mentions.js solo registra el aviso de lugares (bot.log y quality_log): no lo usa para descartar', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/ai/mentions.js'), 'utf8');
-  const at = src.indexOf('placeShadowNote');
+  const at = src.indexOf('placeShadowNote = place ?');
   assert.ok(at > 0);
-  const around = src.slice(at, at + 400);
-  assert.match(around, /logger\.info\(`Mención: \$\{placeNote\}/);
-  assert.doesNotMatch(around, /placeNote[^\n]*\n[^\n]*continue/);
+  assert.doesNotMatch(src.slice(at, at + 300), /continue/);
+  assert.match(src, /logger\.info\(\s*\`Mención: se habría descartado por lugar/);
+  assert.match(src, /recordPlaceShadow\(\{ \.\.\.n, sent \}\)/);
+  // los hechos usados y la ficha del juego también cuentan como lugares permitidos
+  assert.match(src, /contextText, factcheck\.gameFactsText\(sheet\)/);
 });
