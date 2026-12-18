@@ -16,6 +16,7 @@
  * En "cohost", "runs": N lanza N comentarios libres seguidos en el mismo directo y expect.maxMatches ([{ pattern, max }]) limita
  * cuántos de los enviados pueden casar con un patrón (p. ej. como mucho uno que hable del rato de directo).
  * Casos con "turns" (menciones en cadena del mismo usuario, lastBot opcional) comprueban que no repiten arranque ni cierre.
+ * En "resumen", "segments" ([{ player, minute }]) simula los cambios de `!juega` (minuto del directo en que pasa a jugar `player`).
  * Casos con "igdb" (nombre) y expect.year comprueban la ficha real de IGDB.
  *
  * Un silencio o una respuesta de reserva causados por un 429 de Groq (cupo agotado) o por un fallo de la IA NO cuentan como OK:
@@ -361,6 +362,7 @@ async function runGenCase(c) {
         startedAt,
         endedAt: Date.now(),
         activeUsers: [],
+        playerSegments: (c.segments || []).map((g) => ({ player: g.player, from: startedAt + g.minute * 60000 })),
       },
       (c.chat || []).map(([user, message]) => `${user}: ${message}`).join('\n'),
     );

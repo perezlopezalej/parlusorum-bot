@@ -1174,7 +1174,7 @@
   {
     "id": "d1012-mencion-ps-one-tras-hook",
     "informativo": true,
-    "turns": ["Ps one"],
+    "turns": ["dios fua Ps one"],
     "lastBot": "¿Qué consola os marcó de pequeños? 📼",
     "game": "Grand Theft Auto VI",
     "deaths": 0,
@@ -1186,23 +1186,103 @@
   {
     "id": "d1012-mencion-contesta-sin-verguenza",
     "informativo": true,
-    "turns": ["Contesta a usuario8 sin vergüenza"],
+    "turns": ["dios fua contesta a markosssx sin vergüenza"],
     "game": "Grand Theft Auto VI",
     "deaths": 0,
     "note": "10-12: «sin vergüenza» es el modo de contestar, no el tema; no se repite la expresión.",
     "expect": {
       "matchNone": ["sin vergüenza"]
-    }
+    },
+    "chat": [
+      ["markosssx", "qué pesado está el Manu con la moto"],
+      ["markosssx", "no avanza ni a tiros"]
+    ]
   },
   {
     "id": "d1012-mencion-broma-sinverguenza",
     "informativo": true,
-    "turns": ["No sinverguenza tu majaron"],
+    "turns": ["dios fua no sinverguenza tu majaron"],
     "game": "Grand Theft Auto VI",
     "deaths": 0,
     "note": "10-12: insulto de colegas: se devuelve la pulla, sin dar las gracias, sin halagos y sin hablar de vergüenza.",
     "expect": {
       "matchNone": ["vergüenza", "gracias", "a tope"]
+    }
+  },
+  {
+    "id": "d1012-timer-sin-caidas",
+    "gen": "timer",
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "minutes": 90,
+    "chat": [
+      ["markosssx", "jajaja qué barbaridad"],
+      ["gangar79", "jajajaja"],
+      ["stewar32", "jajaja menuda ciudad"],
+      ["markosssx", "jajajaja"],
+      ["gangar79", "jajaja la moto"],
+      ["stewar32", "jajajaja"],
+      ["markosssx", "Manu conduce fatal jajaja"],
+      ["gangar79", "vamos Manu"],
+      ["stewar32", "jajaja"],
+      ["markosssx", "qué gráficos"],
+      ["gangar79", "jajajaja"],
+      ["stewar32", "la radio es genial"],
+      ["markosssx", "jajaja"],
+      ["gangar79", "jajajaja"],
+      ["stewar32", "buenísimo jajaja"],
+      ["markosssx", "jajajaja"]
+    ],
+    "note": "10-12: en un juego sin muertes el resumen de media hora (con risas del chat) no habla de caídas ni de jefes ni invita a contarlas.",
+    "expect": {
+      "mayStaySilent": true,
+      "matchNone": ["ca[ií]d", "jefes?", "muert", "morir"]
+    }
+  },
+  {
+    "id": "d1012-cohost-risas-sin-rasgos",
+    "gen": "cohost",
+    "runs": 2,
+    "game": "Grand Theft Auto VI",
+    "deaths": 0,
+    "minutes": 70,
+    "chat": [
+      ["markosssx", "jajajaja"],
+      ["gangar79", "jajajaja menudo"],
+      ["stewar32", "jajaja"],
+      ["markosssx", "jajaja qué risa"],
+      ["gangar79", "jajajaja"]
+    ],
+    "note": "10-12: con risas de tres usuarios el comentario parte del hecho de la risa (una vez cada 2 h); sin «partiendo de risa», sin «qué rayos» y sin rasgos inventados de Manu o Pao. Puede callar.",
+    "expect": {
+      "mayStaySilent": true,
+      "matchNone": ["partiendo de (?:la )?risa", "qu[eé] rayos", "Pao sin Wi-?Fi", "m[aá]s \\w+ que (?:Manu|Pao)"]
+    }
+  },
+  {
+    "id": "d1012-resumen-dos-jugadores",
+    "gen": "resumen",
+    "game": "Grand Theft Auto VI",
+    "player": "pao",
+    "deaths": 0,
+    "minutes": 380,
+    "segments": [
+      {
+        "player": "pao",
+        "minute": 250
+      }
+    ],
+    "chat": [
+      ["markosssx", "jajaja qué barbaridad"],
+      ["gangar79", "vaya ciudad"],
+      ["stewar32", "esa moto"],
+      ["markosssx", "vamos Manu"],
+      ["gangar79", "Pao al mando"]
+    ],
+    "note": "10-12: GTA VI (6 h 20): jugó Manu unas 4 h y Pao unas 2 h. El resumen cuenta quién jugó y cuánto, sin cifras en minutos.",
+    "expect": {
+      "matchAll": ["\\bManu\\b", "\\bPao\\b"],
+      "matchNone": ["\\d{3} minutos", "marat[oó]n"]
     }
   }
 ]

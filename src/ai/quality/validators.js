@@ -31,6 +31,7 @@ const {
   genderedGameTitle,
   partirWithoutSe,
   streamerTrait,
+  streamerClaim,
   claimsChatActivity,
   unlistedPlace,
   anglicism,
@@ -635,6 +636,13 @@ function validateMention(
       ok: false,
       rule: 'tech',
       reason: 'menciona datos, herramientas o IGDB; habla con personalidad, sin nada técnico',
+    };
+  if (streamerClaim(text, question))
+    return {
+      ok: false,
+      rule: 'rasgo_streamer',
+      reason:
+        'Manu y Pao solo aparecen por lo que hacen en los hechos; responde sin atribuirles frases, costumbres ni gustos',
     };
   if (genderedParlusorum(text))
     return {

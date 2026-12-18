@@ -659,7 +659,8 @@ function resetAiBlocks() {
   aiBlocks.clear();
 }
 
-// Groq repone el cupo a las 00:00 UTC (el parámetro `provider` se conserva por compatibilidad de las claves `proveedor:modelo`)
+// Clave del día UTC para los contadores de tokens (el parámetro `provider` se conserva por compatibilidad de las claves `proveedor:modelo`).
+// Las PETICIONES por día no usan esta clave: el cupo de Groq es una ventana deslizante de 24 h (aiRequestTimes).
 function aiDayKey(provider, now = Date.now()) {
   return new Date(now).toISOString().slice(0, 10);
 }
@@ -668,6 +669,13 @@ const AI_MINUTE_MS = 60 * 1000;
 const aiMinute = new Map(); // clave → [{ at, tokens }] de los últimos 60 s
 const aiDay = new Map(); // clave → { day, requests, prompt, completion }
 const aiStream = new Map(); // clave → { requests, prompt, completion }
+const AI_WINDOW_MS = 24 * 60 * 60 * 1000;
+const AI_WINDOW_MAX = 100; // como mucho las últimas 100 peticiones por modelo (el RPD de la cuenta)
+const aiRequestTimes = new Map(); // clave → [hora de cada petición de las últimas 24 h]
+function pruneRequestTimes(times, now) {
+  const fresh = times.filter((t) => Number.isFinite(t) && now - t < AI_WINDOW_MS && t <= now + 60000);
+  return fresh.slice(-AI_WINDOW_MAX);
+}
 
 // Se llama al enviar la petición (los intentos fallidos también gastan RPD); estTokens se afina con finishAiRequest
 function startAiRequest(provider, model, estTokens = 0, now = Date.now()) {
@@ -684,6 +692,7 @@ function startAiRequest(provider, model, estTokens = 0, now = Date.now()) {
     aiDay.set(key, day);
   }
   day.requests++;
+  aiRequestTimes.set(key, pruneRequestTimes([...(aiRequestTimes.get(key) || []), now], now));
   const stream = aiStream.get(key) || { requests: 0, prompt: 0, completion: 0 };
   stream.requests++;
   aiStream.set(key, stream);
@@ -708,6 +717,10 @@ function getAiDayUsage(key, now = Date.now()) {
   return day && day.day === aiDayKey(provider, now)
     ? { requests: day.requests, tokens: day.prompt + day.completion }
     : { requests: 0, tokens: 0 };
+}
+// Peticiones de las últimas 24 h (ventana deslizante, como el RPD real de Groq): lo que usa el router sin cabecera
+function getAiWindowRequests(key, now = Date.now()) {
+  return pruneRequestTimes(aiRequestTimes.get(key) || [], now).length;
 }
 function getAiUsage(now = Date.now()) {
   const out = {};
@@ -737,6 +750,7 @@ function resetAiUsage() {
   aiKinds.clear();
   aiMinute.clear();
   aiDay.clear();
+  aiRequestTimes.clear();
 }
 
 // Nicks vistos en el chat (para seudonimizarlos en los prompts que se mandan a Groq)
@@ -1014,14 +1028,39 @@ function exportGroqDay(now = Date.now()) {
   }
   const tokens =
     groqTokensDayKey === dayKey ? Object.fromEntries([...groqTokensDay].map(([k, v]) => [k, { ...v }])) : {};
-  return { dayKey, ai, tokens };
+  const times = {};
+  for (const [k, list] of aiRequestTimes) {
+    const fresh = pruneRequestTimes(list, now);
+    if (fresh.length) times[k] = fresh;
+  }
+  return { dayKey, ai, tokens, times };
 }
 
 // Solo se fusiona si lo guardado es del mismo día UTC. Devuelve cuántos contadores ha recuperado.
 function mergeGroqDay(saved, now = Date.now()) {
   const dayKey = aiDayKey(null, now);
-  if (!saved || typeof saved !== 'object' || saved.dayKey !== dayKey) return 0;
+  if (!saved || typeof saved !== 'object') return 0;
   const m = createMerger();
+  // Horas de las peticiones: valen aunque cambie el día UTC (ventana de 24 h); se unen sin duplicados
+  for (const [k, list] of snapEntries(saved.times)) {
+    if (!Array.isArray(list)) continue;
+    const cur = aiRequestTimes.get(k) || [];
+    // multiconjunto: de cada hora se queda el mayor número de peticiones entre lo guardado y lo que ya hay (no duplica al restaurar dos veces)
+    const count = (arr) => arr.reduce((acc, t) => acc.set(t, (acc.get(t) || 0) + 1), new Map());
+    const have = count(cur);
+    const incoming = count(list);
+    const all = [];
+    for (const t of new Set([...have.keys(), ...incoming.keys()])) {
+      for (let n = Math.max(have.get(t) || 0, incoming.get(t) || 0); n > 0; n--) all.push(t);
+    }
+    const merged = pruneRequestTimes(
+      all.sort((x, y) => x - y),
+      now,
+    );
+    if (merged.length > cur.length) m.n += merged.length - cur.length;
+    aiRequestTimes.set(k, merged);
+  }
+  if (saved.dayKey !== dayKey) return m.n;
   for (const [k, v] of snapEntries(saved.ai)) {
     let cur = aiDay.get(k);
     if (!cur || cur.day !== dayKey) {
@@ -1075,6 +1114,7 @@ module.exports = {
   finishAiRequest,
   getAiMinuteUsage,
   getAiDayUsage,
+  getAiWindowRequests,
   recordAiKind,
   getAiKindUsage,
   getAiUsage,

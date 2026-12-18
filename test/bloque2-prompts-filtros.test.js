@@ -112,3 +112,19 @@ describe('menciones: broma y «contesta a»', () => {
     assert.doesNotMatch(buildMentionSystem({}), /<contestar_a>/);
   });
 });
+
+// 18-12: frases, costumbres o gustos inventados de Manu y Pao en las menciones
+test('streamerClaim: rechaza atribuciones inventadas salvo que las diga el usuario', () => {
+  const quality = require('../src/ai/quality');
+  for (const t of [
+    'Manu siempre dice que le recuerda a los viernes de infancia.',
+    'Pao suele pasarse horas con eso.',
+    'A Manu le encanta ese juego.',
+    'Manu nunca suelta el mando.',
+  ])
+    assert.ok(quality.streamerClaim(t, 'Ps one'), t);
+  for (const t of ['Manu lleva dos horas con el mando.', 'Esa consola recuerda a los viernes de infancia.'])
+    assert.ok(!quality.streamerClaim(t, 'Ps one'), t);
+  assert.ok(!quality.streamerClaim('Pues sí, a Manu le encanta.', 'a Manu le encanta la ps one, ¿verdad?'));
+  assert.equal(quality.validateMention('Manu siempre dice que sí.', { question: 'hola' }).rule, 'rasgo_streamer');
+});

@@ -418,6 +418,16 @@ function streamerTrait(text) {
   return STREAMER_TRAIT_RE.test(String(text || ''));
 }
 
+// Frases, costumbres o gustos inventados de Manu y Pao en las menciones («Manu siempre dice que le recuerda a…», «a Pao le encanta…»,
+// 10-12). Solo valen si los dijo el usuario en su pregunta.
+const STREAMER_CLAIM_RE =
+  /(?<![\p{L}])(?:(?:Manu|Pao)\s+(?:siempre|nunca|casi siempre|suele[n]?|sol[ií]a|odia|adora|ama|prefiere|dice que|dijo que|cuenta que|jura que|cree que|se acuerda de|no soporta|le\s+(?:encanta|gusta|fascina|molesta|recuerda))|a\s+(?:Manu|Pao)\s+le\s+(?:encanta|gusta|fascina|molesta|recuerda|da|pone)|(?:Manu|Pao)[^.!?¿]{0,40}?(?<![\p{L}])le\s+recuerda\s+a)(?![\p{L}])/iu;
+
+function streamerClaim(text, question = '') {
+  if (!STREAMER_CLAIM_RE.test(String(text || ''))) return false;
+  return !STREAMER_CLAIM_RE.test(String(question || ''));
+}
+
 function partirWithoutSe(text) {
   return PARTIR_RE.test(String(text || ''));
 }
@@ -720,6 +730,7 @@ module.exports = {
   genderedGameTitle,
   partirWithoutSe,
   streamerTrait,
+  streamerClaim,
   claimsChatActivity,
   unlistedPlace,
   placeShadowNote,

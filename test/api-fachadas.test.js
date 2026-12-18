@@ -131,6 +131,7 @@ const QUALITY = [
   'spokenSeconds',
   'streamDayParts',
   'streamMarks',
+  'streamerClaim',
   'streamerTrait',
   'stripEmotes',
   'stripFillers',

@@ -96,7 +96,12 @@ function restorableState(saved, { live, streamStartedAt }, now = Date.now()) {
 // El consumo diario de Groq no depende del directo: vale si es del mismo día UTC (el cupo se repone a las 00:00 UTC)
 function restorableGroqDay(saved, now = Date.now()) {
   const day = saved?.groqDay;
-  return isObject(day) && day.dayKey === dayKeyOf(now) ? day : null;
+  if (!isObject(day)) return null;
+  if (day.dayKey === dayKeyOf(now)) return day;
+  // Otro día UTC: los tokens no valen, pero las horas de las peticiones (ventana de 24 h) sí si siguen vigentes
+  const times = isObject(day.times) ? day.times : null;
+  const recent = (list) => Array.isArray(list) && list.some((t) => Number.isFinite(t) && now - t < 24 * 60 * 60 * 1000);
+  return times && Object.values(times).some(recent) ? { times } : null;
 }
 
 function currentSnapshot() {

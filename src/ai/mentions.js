@@ -354,7 +354,10 @@ async function checkPatternMatch(client, channel, tags, message) {
         if (!check.ok) {
           fixKey = check.rule;
           recordFilterDiscard('mencion', String(check.rule || 'otro').slice(0, 30));
-          logger.info(`Mención descartada (${check.reason}): ${raw.slice(0, 80)}`);
+          const used = response.usage?.completion_tokens;
+          logger.info(
+            `Mención descartada (${check.reason}): ${raw.slice(0, 80)} [${choice.finish_reason}${used ? `, ${used} tokens` : ''}]`,
+          );
           continue;
         }
         const mentionGame = await getCurrentGame().catch(() => null);

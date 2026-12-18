@@ -165,14 +165,17 @@ function blockLink(l, err, now = Date.now()) {
 const rpdLimit = () => num('AI_GROQ_RPD', 100);
 const rpdReserve = () => num('AI_GROQ_RPD_RESERVE', 10);
 function dayRequestsLeft(l, now = Date.now()) {
-  return rpdLimit() - state.getAiDayUsage(l.key, now).requests;
+  // La cabecera de Groq manda mientras esté vigente; si aún no hay (arranque), la ventana deslizante de 24 h propia
+  const real = state.getGroqLimits(l.key, now);
+  if (real?.remainingRequests !== undefined) return real.remainingRequests;
+  return rpdLimit() - state.getAiWindowRequests(l.key, now);
 }
 function overBudget(l, estTokens, now = Date.now()) {
   const minute = state.getAiMinuteUsage(l.key, now);
   if (
     minute.requests >= Math.floor(num('AI_GROQ_RPM', 10) * 0.9) ||
     minute.tokens + estTokens > num('AI_GROQ_TPM', 8000) * 0.85 ||
-    dayRequestsLeft(l, now) < rpdReserve()
+    dayRequestsLeft(l, now) < rpdReserve() // cabecera de Groq si la hay; si no, la ventana de 24 h
   )
     return true;
   // Cupo real que dijo Groq en la última respuesta (x-ratelimit-remaining-*), mientras siga vigente

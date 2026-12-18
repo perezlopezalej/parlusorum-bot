@@ -238,8 +238,14 @@ describe('consumo diario de Groq', () => {
     simulateStream();
     const saved = JSON.parse(JSON.stringify(snapshot({ live: false })));
     const nextDay = Date.UTC(2026, 10, 17, 0, 5);
-    assert.equal(restorableGroqDay(saved, nextDay), null);
-    assert.equal(state.mergeGroqDay(saved.groqDay, nextDay), 0);
+    // los tokens del día anterior no valen; las horas de las peticiones siguen vigentes (ventana de 24 h)
+    const day = restorableGroqDay(saved, nextDay);
+    assert.deepEqual(Object.keys(day), ['times']);
+    state.mergeGroqDay(day, nextDay);
+    assert.equal(state.getAiDayUsage('groq:openai/gpt-oss-120b', nextDay).requests, 0);
+    assert.equal(state.getAiWindowRequests('groq:openai/gpt-oss-120b', nextDay), 4);
+    // pasadas 24 h ya no cuentan
+    assert.equal(restorableGroqDay(saved, nextDay + 24 * 3600 * 1000), null);
   });
 
   test('restaurar dos veces no duplica y lo ya gastado después del arranque no se pierde', () => {

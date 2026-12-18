@@ -2,12 +2,14 @@
 
 Límites reales de la cuenta (12-2026), **por modelo** (`gpt-oss-120b`, `gpt-oss-20b`, `qwen3.8-27b`): **10 peticiones/min, 100 peticiones/día, 8.000 tokens/min y 200.000 tokens/día**. El canal hace como mucho 8 h de directo al día.
 
+**El límite diario es una ventana deslizante de 24 h, no un reinicio a hora fija** (medido el 18-12-2026 en las cabeceras del 120b, sin reinicio a medianoche UTC): las peticiones gastadas vuelven al cupo poco a poco, a razón de **1 cada 14,4 min** (24 h ÷ 100). Medidas: 20 gastadas → `x-ratelimit-reset-requests` 4h48m; 50 gastadas → 12h0m. Es decir, `reset-requests` = peticiones gastadas × 14,4 min, el tiempo que tardaría en volver el cupo entero. Consecuencias: un directo no «empieza de cero» a una hora concreta, lo gastado ayer a última hora sigue pesando hoy y cada 3 h vuelven unas 12 peticiones. `x-ratelimit-remaining-requests` es la cifra buena y por eso el router la prefiere a su contador local.
+
 **Lo que limita son las peticiones, no los tokens.** El 10-12 (GTA VI, 6 h 20) el 120b hizo 42 llamadas (≈6,6/h, ≈53 en 8 h) y gastó el 23 % de sus tokens: con 100 peticiones/día, un directo de 8 h ya usaba más de la mitad. Por eso el reparto se mide en peticiones y los tokens (que sobran) se cambian por menos llamadas.
 
 ## Reglas del router (`src/utils/ai-router.js`)
 
 - Objetivo: **≤ 75 peticiones/día por modelo** en un directo de 8 h (quedan 25 de margen: 10 de reserva, reintentos y un directo largo).
-- `AI_GROQ_RPM` (defecto 10, se corta al 90 %: 9/min), `AI_GROQ_TPM` (8000, al 85 %), `AI_GROQ_RPD` (100) y `AI_GROQ_RPD_RESERVE` (10). El contador de peticiones del día por modelo (`state.aiDay`, día UTC) ya se persiste en `bot_state` (sobrevive a reinicios). Un modelo con menos de 10 peticiones de margen (o con `x-ratelimit-remaining-requests` < 10) cuenta como «sin presupuesto»: lo espontáneo (`SILENT_KINDS`: cohost, timer, hook, quemeperdi) **calla** y lo que pide una persona (menciones, `!dios_fua`, comandos) **pasa al siguiente modelo**.
+- `AI_GROQ_RPM` (defecto 10, se corta al 90 %: 9/min), `AI_GROQ_TPM` (8000, al 85 %), `AI_GROQ_RPD` (100) y `AI_GROQ_RPD_RESERVE` (10). El contador local de peticiones por modelo es **una ventana deslizante de 24 h** (`state.getAiWindowRequests`: la hora de cada petición, como mucho 100 por modelo, persistidas en `bot_state.groqDay.times` y válidas aunque cambie el día UTC). Se usa solo mientras no haya cabecera de Groq vigente; en cuanto llega una respuesta manda `x-ratelimit-remaining-requests`. Los tokens diarios siguen contándose por día UTC (aproximación). Un modelo con menos de 10 peticiones de margen (o con `x-ratelimit-remaining-requests` < 10) cuenta como «sin presupuesto»: lo espontáneo (`SILENT_KINDS`: cohost, timer, hook, quemeperdi) **calla** y lo que pide una persona (menciones, `!dios_fua`, comandos) **pasa al siguiente modelo**.
 - Las peticiones del stream por tipo y modelo (`state.getAiKindUsage`) salen en el log de fin de stream («peticiones por tipo: cohost 28, pick 20…») para revisar el reparto.
 
 ## Reparto de tipos
@@ -42,7 +44,7 @@ El 10-12: 38 ciclos libres, 11 enviados. De los 27 descartes, 17 fueron `sin_tem
 
 ## Menciones
 
-`reasoning_effort: medium` (`MENTION_REASONING_EFFORT`; la holgura de `max_tokens` sube de 64 a 320 con medium) y contexto de **hasta 10 mensajes de los últimos 10 min** de ese usuario: sus mensajes en el chat (`origin: 'chat'`, no los dirigidos al bot) y sus menciones con las respuestas del bot, más `<tu_pregunta>` si respondía a una pregunta del bot. Solo en RAM y se borran con `!olvidame`. Las provocaciones siguen en `low` (réplicas de 60 tokens).
+`reasoning_effort: medium` (`MENTION_REASONING_EFFORT`; la holgura de `max_tokens` sube de 64 a 1000 con medium: con 320 y con 640 el razonamiento agotaba el margen en 1 de cada 3 menciones y salía vacío (eval del 18-12)) y contexto de **hasta 10 mensajes de los últimos 10 min** de ese usuario: sus mensajes en el chat (`origin: 'chat'`, no los dirigidos al bot) y sus menciones con las respuestas del bot, más `<tu_pregunta>` si respondía a una pregunta del bot. Solo en RAM y se borran con `!olvidame`. Las provocaciones siguen en `low` (réplicas de 60 tokens).
 
 **Latencia** (objetivo ≤ ~5 s por respuesta completa: generación + revisión + selector): el informe de calidad (`logs/calidad-*.txt`) añade la latencia por mensaje y un bloque «LATENCIA POR ORIGEN» (p50/p95), y `npm run eval` imprime p50/p95 por ruta y avisa si el p95 de las menciones pasa de 5 s. **Medida real pendiente**: si el p95 > 5 s, `MENTION_REASONING_EFFORT=low`.
 

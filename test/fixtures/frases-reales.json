@@ -1369,5 +1369,27 @@
     "expect": {
       "rejected": false
     }
+  },
+  {
+    "id": "f1012-ps-one-manu-siempre-dice",
+    "filter": "mention",
+    "question": "Ps one",
+    "botQuestion": "¿Qué consola os marcó de pequeños?",
+    "input": "¡La PS One, clásico! Manu siempre dice que le recuerda a los viernes de infancia. ¿Algún juego que os marcó?",
+    "note": "10-12: la mención atribuye a Manu una frase inventada.",
+    "expect": {
+      "rejected": true
+    }
+  },
+  {
+    "id": "f1012-ps-one-sin-atribuir",
+    "filter": "mention",
+    "question": "Ps one",
+    "botQuestion": "¿Qué consola os marcó de pequeños?",
+    "input": "¡La PS One, clásico! Esos discos rayados no se olvidan. ¿Qué juego era el tuyo?",
+    "note": "10-12: la misma respuesta sin atribuir nada a Manu pasa.",
+    "expect": {
+      "rejected": false
+    }
   }
 ]

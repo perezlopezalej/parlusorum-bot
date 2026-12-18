@@ -122,3 +122,42 @@ describe('latencia en el registro de calidad', () => {
     assert.match(text, /\[mencion 2\.0s\]/);
   });
 });
+
+describe('cupo diario: ventana deslizante de 24 h', () => {
+  const l = { key: 'groq:openai/gpt-oss-120b', model: 'openai/gpt-oss-120b' };
+  const H = 3600 * 1000;
+  beforeEach(() => {
+    state.resetAiUsage();
+    state.resetGroqLimits();
+  });
+  test('las peticiones salen de la cuenta a las 24 h, no a medianoche UTC', () => {
+    const t0 = Date.UTC(2026, 11, 18, 22, 0);
+    for (let i = 0; i < 30; i++) state.startAiRequest('groq', 'openai/gpt-oss-120b', 0, t0);
+    assert.equal(router.dayRequestsLeft(l, t0 + 3 * H), 70); // pasa la medianoche UTC y siguen contando
+    assert.equal(router.dayRequestsLeft(l, t0 + 23 * H), 70);
+    assert.equal(router.dayRequestsLeft(l, t0 + 24 * H + 1), 100);
+  });
+  test('guarda como mucho 100 horas por modelo', () => {
+    const t0 = Date.UTC(2026, 11, 18, 10, 0);
+    for (let i = 0; i < 130; i++) state.startAiRequest('groq', 'openai/gpt-oss-120b', 0, t0 + i);
+    assert.equal(state.getAiWindowRequests(l.key, t0 + 1000), 100);
+  });
+  test('la cabecera de Groq manda sobre el contador propio mientras esté vigente', () => {
+    const t0 = Date.UTC(2026, 11, 18, 10, 0);
+    for (let i = 94; i >= 0; i--) state.startAiRequest('groq', 'openai/gpt-oss-120b', 0, t0 - i * 600000);
+    assert.equal(router.overBudget(l, 0, t0 + 1000), true); // 5 de margen < reserva 10
+    state.noteGroqLimits(l.key, { remainingRequests: 60, resetRequestsMs: 3600000 }, t0 + 1000);
+    assert.equal(router.dayRequestsLeft(l, t0 + 2000), 60);
+    assert.equal(router.overBudget(l, 0, t0 + 2000), false);
+  });
+  test('las horas se guardan en bot_state y se restauran sin duplicar, aunque cambie el día UTC', () => {
+    const t0 = Date.UTC(2026, 11, 18, 22, 0);
+    for (let i = 0; i < 12; i++) state.startAiRequest('groq', 'openai/gpt-oss-120b', 0, t0 + i * 1000);
+    const saved = JSON.parse(JSON.stringify(state.exportGroqDay(t0 + 60000)));
+    state.resetAiUsage();
+    const later = t0 + 3 * H;
+    state.mergeGroqDay(saved, later);
+    state.mergeGroqDay(saved, later);
+    assert.equal(state.getAiWindowRequests(l.key, later), 12);
+  });
+});
