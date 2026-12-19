@@ -1391,5 +1391,14 @@
     "expect": {
       "rejected": false
     }
+  },
+  {
+    "id": "f1912-creeis-pueden",
+    "filter": "cohost",
+    "input": "Lusorums, ¿creéis que pueden superar el siguiente jefe sin caídas?",
+    "note": "19-12: «creéis» es vosotros y «pueden» tiene otro sujeto (Manu y Pao); se descartó por latinoamericanismo.",
+    "expect": {
+      "rejected": false
+    }
   }
 ]

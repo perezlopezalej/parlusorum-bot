@@ -153,6 +153,8 @@ const USTEDES_VERB_RE = new RegExp(
     ')(?![\\p{L}\\p{N}])',
   'iu',
 );
+// Formas de vosotros del presente y del futuro (creéis, queréis, podéis, tenéis, veréis…)
+const VOSOTROS_VERB_RE = /(?<![\p{L}\p{N}])\p{L}{2,}[áéí]is(?![\p{L}\p{N}])/iu;
 // Imperativos de «ustedes» (17-11: «¡prepárense que el FUA está a punto de explotar!»; en España: «preparaos», «mirad»).
 // Con enclítico y acento («prepárense», «fíjense», «mírenlo», «díganme») no hay lectura de tercera persona: siempre cuentan.
 const ENCLITIC_IMPERATIVE_RE =
@@ -209,6 +211,8 @@ function ustedesForm(text) {
   }
   for (const sentence of t.split(/(?<=[.!?…])\s+/)) {
     if (!CHAT_ADDRESS_START_RE.test(sentence) && !CHAT_ADDRESS_END_RE.test(sentence)) continue;
+    // Con una forma de vosotros en la frase («creéis»), el otro verbo plural («pueden») tiene otro sujeto: no es «ustedes»
+    if (VOSOTROS_VERB_RE.test(sentence)) continue;
     const m = USTEDES_VERB_RE.exec(sentence);
     if (m) return m[0];
   }
