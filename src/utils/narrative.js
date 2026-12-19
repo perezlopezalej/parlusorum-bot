@@ -130,13 +130,25 @@ function deathStreakLength(events, now = Date.now(), windowMs = DEATH_STREAK_WIN
   return n;
 }
 
+// Cambio de categoría del directo: { from, to, gameId } si el id es distinto del último visto; null en la primera lectura,
+// sin id o sin cambio (el nombre solo no basta: Twitch puede retocarlo sin que cambie el juego)
+function detectGameChange(prev, next) {
+  if (!prev?.gameId || !next?.gameId || String(prev.gameId) === String(next.gameId)) return null;
+  if (!next.name) return null;
+  return { from: prev.name || null, to: next.name, gameId: String(next.gameId) };
+}
+
+function gameChangeDescription({ from, to } = {}) {
+  return from ? `Han cambiado de juego: de ${from} a ${to}` : `Han cambiado de juego: ahora juegan a ${to}`;
+}
+
 // ¿Merece comentario el evento recién añadido? Devuelve { kind, description } o null.
 // Muertes (event.n = unidades añadidas de golpe): la primera, el cruce de 3 en la ventana y el récord; no cada muerte.
 function classifyCohostMoment(event, { events = [], deathCount = 0, recordToBeat = 0, now = Date.now() } = {}) {
   if (!event) return null;
   const { type, description } = event;
   if (type === 'boss') return { kind: type, description, n: Number.isInteger(event.n) && event.n > 0 ? event.n : 1 };
-  if (['raid', 'milestone', 'victory'].includes(type)) return { kind: type, description };
+  if (['raid', 'milestone', 'victory', 'game_change'].includes(type)) return { kind: type, description };
   if (type !== 'death') return null;
   const added = Number.isInteger(event.n) && event.n > 0 ? event.n : 1;
   const before = Math.max(0, deathCount - added);
@@ -269,6 +281,8 @@ module.exports = {
   FREE_COHOST_MAX_PER_HOUR,
   deathStreakLength,
   classifyCohostMoment,
+  detectGameChange,
+  gameChangeDescription,
   eventCohostAllowed,
   eventExpired,
   freeCohostDue,

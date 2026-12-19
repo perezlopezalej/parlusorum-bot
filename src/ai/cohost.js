@@ -1,6 +1,6 @@
 // Cohost: comentarios de eventos en cola y comentarios libres por reloj.
 const channelConfig = require('../../config/channel.json');
-const { getCurrentGame, lookupGameInfo } = require('../twitch/api');
+const { getCurrentGame, lookupGameInfo, onGameChange } = require('../twitch/api');
 const {
   getPlayer,
   isFreeCohostPaused,
@@ -28,12 +28,13 @@ const {
   markNamed,
   getNamedUsers,
   onNarrativeEvent,
+  addNarrativeEvent,
   addCohostText,
   getCohostTexts,
   markFactUse,
   getFactUse,
 } = require('../utils/state');
-const { mergeBossMoments, bossInBatch, BOSS_SETTLE_MS } = require('../utils/narrative');
+const { mergeBossMoments, bossInBatch, BOSS_SETTLE_MS, gameChangeDescription } = require('../utils/narrative');
 const {
   classifyCohostMoment,
   eventCohostAllowed,
@@ -747,7 +748,13 @@ function startEventCohost(client, channel) {
     const moment = classifyCohostMoment(event, { events, deathCount, recordToBeat });
     if (moment) enqueueCohostMoment(client, channel, moment);
   });
+  // El cambio de categoría es un suceso que se comenta una vez (solo en directo; la primera lectura no cuenta)
+  onGameChange((change) => {
+    if (getEventSubLiveStatus()) addNarrativeEvent('game_change', gameChangeDescription(change));
+  });
   const clock = setInterval(() => {
+    // Lectura de la categoría (cacheada 1-3 min): sin esto un cambio solo se notaría cuando alguien pidiera el juego
+    if (getEventSubLiveStatus()) getCurrentGame().catch(() => {});
     freeCohostTick(client, channel).catch((err) => logger.warn(`Cohost libre: ${err.message}`));
   }, 30 * 1000);
   clock.unref?.();

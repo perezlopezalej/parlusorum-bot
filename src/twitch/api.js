@@ -1,6 +1,7 @@
 const channelConfig = require('../../config/channel.json');
 const logger = require('../utils/logger');
 const { classifyGameMatch } = require('../utils/game-match');
+const { detectGameChange } = require('../utils/narrative');
 const { searchGame: searchIgdb, validIgdbId } = require('./igdb');
 
 function getToken() {
@@ -181,6 +182,26 @@ let streamCache = null;
 let lastStreamCheck = 0;
 const STREAM_CACHE_TTL = 60 * 1000;
 
+// Cambio de categoría: se compara el game_id de cada lectura de Helix con el anterior y se avisa a un único oyente (el cohost)
+let lastSeenGame = null;
+let gameChangeListener = null;
+function onGameChange(fn) {
+  gameChangeListener = fn;
+}
+function noteGame(gameId, name) {
+  if (!gameId) return;
+  const next = { gameId: String(gameId), name: name || null };
+  const change = detectGameChange(lastSeenGame, next);
+  lastSeenGame = next;
+  if (!change) return;
+  logger.info(`🎮 Cambio de juego: ${change.from || '?'} → ${change.to}`);
+  try {
+    gameChangeListener?.(change);
+  } catch (e) {
+    logger.warn(`Oyente de cambio de juego: ${e.message}`);
+  }
+}
+
 async function getStreamInfo() {
   const now = Date.now();
   if (streamCache !== null && now - lastStreamCheck < STREAM_CACHE_TTL) {
@@ -206,6 +227,7 @@ async function getStreamInfo() {
       : { live: false, viewers: 0, game: null, gameId: null, title: null, startedAt: null, streamId: null };
 
     lastStreamCheck = now;
+    if (stream) noteGame(streamCache.gameId, streamCache.game);
     return streamCache;
   } catch (e) {
     logger.error(`Error al obtener estado del stream: ${e.message}`);
@@ -241,11 +263,16 @@ async function getCurrentGame() {
       };
       if (currentGameCache.game) {
         logger.info(`🎮 Juego actual: ${currentGameCache.game}`);
-        // Ficha precalentada (con detalle): si las fuentes caen después, el juego actual sigue respondiendo
-        lookupGameInfo(currentGameCache.game, { detail: true }).catch(() => {});
+        // Ficha precalentada (con detalle): si las fuentes caen después, el juego actual sigue respondiendo. Con el igdb_id
+        // de la categoría recién leída, no el del juego anterior que aún pueda estar en la caché del stream.
+        const { game, gameId } = currentGameCache;
+        getIgdbIdForGame(gameId)
+          .then((igdbId) => lookupGameInfo(game, { detail: true, igdbId }))
+          .catch(() => {});
       }
     }
     lastGameCheck = now;
+    if (currentGameCache?.game) noteGame(currentGameCache.gameId, currentGameCache.game);
     return currentGameCache;
   } catch (e) {
     logger.error(`Error al obtener juego actual: ${e.message}`);
@@ -382,9 +409,13 @@ async function lookupGameInfo(gameName, { detail = false, igdbId } = {}) {
 }
 
 // Juego actual del stream según las cachés de Helix (sin llamar a la API): { name, gameId } o null
+// Si las dos cachés tienen juego, vale la más reciente: la del stream puede ser anterior a un cambio de categoría
 function currentGame() {
-  if (streamCache?.live && streamCache?.game) return { name: streamCache.game, gameId: streamCache.gameId || null };
-  if (currentGameCache?.game) return { name: currentGameCache.game, gameId: currentGameCache.gameId || null };
+  const fromStream = streamCache?.live && streamCache?.game;
+  const fromChannel = currentGameCache?.game;
+  if (fromStream && !(fromChannel && lastGameCheck > lastStreamCheck))
+    return { name: streamCache.game, gameId: streamCache.gameId || null };
+  if (fromChannel) return { name: currentGameCache.game, gameId: currentGameCache.gameId || null };
   return null;
 }
 
@@ -516,6 +547,7 @@ async function createStreamMarker(description = 'Momento epico') {
 }
 
 module.exports = {
+  onGameChange,
   getStreamInfo,
   getCurrentGame,
   createClip,
