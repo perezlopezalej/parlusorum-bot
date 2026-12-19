@@ -1,7 +1,12 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { detectGameChange, gameChangeDescription, classifyCohostMoment } = require('../src/utils/narrative');
+const {
+  detectGameChange,
+  gameChangeDescription,
+  classifyCohostMoment,
+  windowFacts,
+} = require('../src/utils/narrative');
 
 describe('cambio de categoría del directo', () => {
   const sackboy = { gameId: '1', name: 'Sackboy: A Big Adventure' };
@@ -34,5 +39,29 @@ describe('cambio de categoría del directo', () => {
   test('el cohost lo trata como un suceso', () => {
     const event = { type: 'game_change', description: 'Han cambiado de juego: de A a B', ts: Date.now() };
     assert.deepEqual(classifyCohostMoment(event), { kind: 'game_change', description: event.description });
+  });
+});
+
+describe('resumen de media hora con cambio de juego', () => {
+  const NOW = Date.UTC(2026, 11, 19, 12, 0, 0);
+  const min = (n) => n * 60 * 1000;
+  const change = { type: 'game_change', description: 'Han cambiado de juego: de Sackboy a Gears', ts: NOW - min(10) };
+
+  test('un directo sin caídas ni jefes, pero con cambio de juego en la ventana, ya tiene algo que contar', () => {
+    const facts = windowFacts([change], NOW, min(30));
+    assert.equal(facts.relevant, true);
+    assert.deepEqual(facts.lines, [change.description]);
+    assert.equal(facts.switched, change.description);
+  });
+
+  test('un cambio fuera de la ventana no cuenta, y sin nada la ventana sigue sin ser relevante', () => {
+    const old = { ...change, ts: NOW - min(45) };
+    assert.equal(windowFacts([old], NOW, min(30)).relevant, false);
+    assert.equal(windowFacts([], NOW, min(30)).relevant, false);
+  });
+
+  test('el cambio se suma a las caídas sin sustituirlas', () => {
+    const death = { type: 'death', description: 'Manu cae', ts: NOW - min(5) };
+    assert.deepEqual(windowFacts([death, change], NOW, min(30)).lines, ['1 caída del streamer', change.description]);
   });
 });

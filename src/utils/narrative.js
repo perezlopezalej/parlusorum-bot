@@ -245,7 +245,8 @@ function bossInBatch(lastBossAt, now = Date.now(), windowMs = BOSS_MERGE_MS) {
 }
 
 // --- Qué ha pasado en una ventana (resumen de la última media hora, hooks sobre sucesos) ---
-// Cuenta muertes y jefes (con las unidades de "+N"), la racha actual y las descripciones de victorias/hitos.
+// Cuenta muertes y jefes (con las unidades de "+N"), la racha actual, las descripciones de victorias/hitos y el último cambio
+// de juego (19-12: un directo sin caídas ni jefes y con poco chat dejó el resumen de media hora en «nada relevante» siempre).
 function windowFacts(events = [], now = Date.now(), windowMs = 30 * 60 * 1000) {
   const inWin = events.filter((e) => now - e.ts <= windowMs);
   const units = (e) => (Number.isInteger(e.n) && e.n > 0 ? e.n : 1);
@@ -262,7 +263,9 @@ function windowFacts(events = [], now = Date.now(), windowMs = 30 * 60 * 1000) {
   if (bosses > 0) lines.push(`${bosses} ${bosses === 1 ? 'jefe superado' : 'jefes superados'}`);
   if (streak >= DEATH_STREAK_SIZE) lines.push(`racha actual de ${streak} caídas seguidas sin superar un jefe`);
   lines.push(...celebrations);
-  return { deaths, bosses, streak, celebrations, lines, relevant: lines.length > 0 };
+  const switched = inWin.findLast((e) => e.type === 'game_change')?.description || '';
+  if (switched) lines.push(switched);
+  return { deaths, bosses, streak, celebrations, switched, lines, relevant: lines.length > 0 };
 }
 
 module.exports = {
