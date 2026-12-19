@@ -37,6 +37,7 @@ const {
   anglicism,
   ANGLICISM_REASON,
   mentionsOtherGame,
+  gameChangeGames,
   mirrorsUser,
   misusedIdiom,
   personalMatch,
@@ -359,7 +360,7 @@ function validateCohost(
     return { ok: false, rule: 'contador', reason: DEATH_REPEAT_REASON };
   const gameProblem = gameTalkProblem(text);
   if (gameProblem) return { ok: false, rule: 'juego', reason: gameProblem };
-  const other = game ? mentionsOtherGame(text, game, channelGames) : null;
+  const other = game ? mentionsOtherGame(text, game, channelGames, gameChangeGames(facts.map((f) => f.texto))) : null;
   if (other)
     return {
       ok: false,
@@ -506,6 +507,7 @@ function validateTimerIA(
     recent = [],
     currentGame = '',
     channelGames = [],
+    allowedGames = [], // juegos del hecho de cambio de juego
     named = new Map(),
     now = Date.now(),
     nameWindowMs = 15 * 60 * 1000,
@@ -587,7 +589,7 @@ function validateTimerIA(
     return { ok: false, reason: 'repite una fórmula que ya usaste' };
   if (tooSimilar(text, recent, 0.5))
     return { ok: false, reason: 'repite una idea de un comentario anterior de este stream' };
-  const other = mentionsOtherGame(text, currentGame, channelGames);
+  const other = mentionsOtherGame(text, currentGame, channelGames, allowedGames);
   if (other)
     return { ok: false, reason: `nombra otro videojuego (${other}); habla solo del juego actual o de ningún juego` };
   if (repeatsYear(text, recent))

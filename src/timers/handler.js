@@ -224,6 +224,7 @@ async function runTimerIA(client) {
         recent,
         currentGame: game,
         channelGames: channelConfig.games_played || [],
+        allowedGames: quality.gameChangeGames([facts.switched]),
         usedStructures: getUsedStructures(),
         lastCitedDeaths,
         player: getPlayer(),

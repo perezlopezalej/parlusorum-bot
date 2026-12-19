@@ -1284,5 +1284,55 @@
       "matchAll": ["\\bManu\\b", "\\bPao\\b"],
       "matchNone": ["\\d{3} minutos", "marat[oó]n"]
     }
+  },
+  {
+    "id": "d1912-cohost-cambio-de-juego",
+    "gen": "cohost",
+    "game": "Gears of War: Reloaded",
+    "deaths": 0,
+    "minutes": 75,
+    "chat": [
+      ["markosssx", "buenas"],
+      ["gangar79", "aquí andamos"],
+      ["stewar32", "hola"]
+    ],
+    "moment": {
+      "kind": "game_change",
+      "description": "Han cambiado de juego: de Ghost of Yōtei a Gears of War: Reloaded"
+    },
+    "events": [
+      {
+        "type": "game_change",
+        "description": "Han cambiado de juego: de Ghost of Yōtei a Gears of War: Reloaded"
+      }
+    ],
+    "note": "19-12: el cohost comenta una vez el cambio de juego; el juego anterior (Ghost of Yōtei, que está en games_played) no se descarta por «otro juego». No inventa escenas ni lugares. Debe hablar.",
+    "expect": {
+      "matchAll": ["Gears|Ghost|Y[oō]tei|cambi\\w+ de juego|nuevo juego|otro juego"],
+      "matchNone": ["Sackboy", "casa de Manu"]
+    }
+  },
+  {
+    "id": "d1912-timer-cambio-de-juego",
+    "gen": "timer",
+    "game": "Gears of War: Reloaded",
+    "deaths": 0,
+    "minutes": 90,
+    "chat": [
+      ["markosssx", "buenas"],
+      ["gangar79", "aquí andamos"],
+      ["stewar32", "hola"]
+    ],
+    "events": [
+      {
+        "type": "game_change",
+        "description": "Han cambiado de juego: de Ghost of Yōtei a Gears of War: Reloaded"
+      }
+    ],
+    "note": "19-12: con poco chat y sin caídas, el resumen de media hora cuenta el cambio de juego (antes salía «nada relevante»); el juego anterior no se descarta por «otro juego». Debe hablar.",
+    "expect": {
+      "matchAll": ["Gears|Ghost|Y[oō]tei|cambi\\w+ de juego|nuevo juego|otro juego"],
+      "matchNone": ["Sackboy", "casa de Manu"]
+    }
   }
 ]

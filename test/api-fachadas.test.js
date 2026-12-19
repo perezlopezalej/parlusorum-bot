@@ -50,6 +50,7 @@ const QUALITY = [
   'foreignChat',
   'freshEmotes',
   'fuaGender',
+  'gameChangeGames',
   'gameTalkProblem',
   'genderedGameTitle',
   'genderedParlusorum',

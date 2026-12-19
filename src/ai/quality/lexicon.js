@@ -630,10 +630,13 @@ const OTHER_GAMES_RE =
   /\b(sekiro|elden ring|dark souls|bloodborne|ragnar[oö]k|god of war|hollow knight|nioh|wukong|genshin|zelda|mario|minecraft|fortnite|witcher|cyberpunk|devil may cry|bayonetta|ghost of (?:tsushima|y[oō]tei)|lies of p|stellar blade|hades|celeste|cuphead|resident evil|silent hill|last of us|it takes two|stick of truth)\b/i;
 
 // Juego actual y juegos del canal, para no tratarlos como "otro juego" salvo que no sea el actual
-function mentionsOtherGame(text, currentGame = '', channelGames = []) {
+// `allowedGames`: juegos que el hecho del momento nombra (el cambio «de Sackboy a Gears of War»): el anterior no es «otro juego»
+function mentionsOtherGame(text, currentGame = '', channelGames = [], allowedGames = []) {
   const t = norm(text);
   const cur = norm(currentGame);
-  const isCurrent = (name) => cur && (cur.includes(name) || name.includes(cur));
+  const allowed = allowedGames.map((g) => norm(g)).filter((g) => g.length >= 3);
+  const isCurrent = (name) =>
+    (cur && (cur.includes(name) || name.includes(cur))) || allowed.some((g) => g.includes(name) || name.includes(g));
   for (const g of channelGames) {
     const n = norm(g)
       .replace(/\(.*?\)/g, '')
@@ -698,7 +701,19 @@ function hasPersonalDistress(text) {
   return PERSONAL_DISTRESS_RE.test(String(text || ''));
 }
 
+// Juegos que nombra un hecho de cambio de juego («Han cambiado de juego: de A a B» o «…: ahora juegan a B»)
+const GAME_CHANGE_RE = /Han cambiado de juego: (?:de (.+?) a (.+?)|ahora juegan a (.+?))\s*\.?\s*$/;
+function gameChangeGames(texts = []) {
+  const games = [];
+  for (const t of texts) {
+    const m = GAME_CHANGE_RE.exec(String(t || '').trim());
+    if (m) games.push(...[m[1], m[2], m[3]].filter(Boolean));
+  }
+  return [...new Set(games)];
+}
+
 module.exports = {
+  gameChangeGames,
   FORMULAS,
   mentionsMechanics,
   citesGameScore,
