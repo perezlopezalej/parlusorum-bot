@@ -185,6 +185,7 @@ const KEYS = {
   risas: ['rie', 'ries', 'reis', 'reir', 'rien', 'riendo', 'risa', 'gracia', 'carcajad', 'chiste'],
   preguntas: ['duda', 'pregunt', 'respuesta', 'entera', 'explic', 'perdid'],
   juego: ['juego', 'coment', 'opina', 'habla'],
+  dato: ['jueg', 'juga', 'jugo', 'jugu', 'titulo', 'histori', 'conoc', 'trata', 'premisa', 'argument'],
   pregunta: [
     'jueg',
     'juga',
@@ -243,7 +244,36 @@ function gameQuestion(sheet, { game = '', premise = '' } = {}) {
   return `${name} va de esto: ${story}`;
 }
 
-// Hechos del momento: lista de {id, tipo, texto, claves}. Tipos: suceso, chat, estado, pregunta, tiempo.
+// Qué hecho del juego toca ofrecer: uno solo por juego y directo, porque el dato y la pregunta salen de la misma premisa y
+// el filtro de repetición rechazaría el segundo. Alterna entre los dos: dato (la premisa del resumen de IGDB en español, para
+// comentarla) y pregunta al chat sobre ella. Sin resumen no hay ninguno: no se inventa. getUse = state.getFactUse.
+// → { tipo: 'dato' | 'pregunta', texto } | null
+const GAME_FACT_TURN = 'hecho_juego'; // cuántos hechos del juego se han ofrecido en el directo (fija el turno)
+function gameFactKey(tipo, game) {
+  return `${tipo}:${String(game || '')
+    .trim()
+    .toLowerCase()}`;
+}
+// ¿Queda el hecho de este juego por ofrecer? (sin mirar si hay resumen: sirve para decidir si pedirlo)
+function gameFactDue(game, getUse) {
+  return !!game && typeof getUse === 'function' && getUse(gameFactKey('hecho', game)).count === 0;
+}
+// ¿Se puede volver a pedir el resumen del juego? Si falla, no antes de 30 min y como mucho 3 intentos por juego y directo;
+// pasado eso el cohost sigue sin ese hecho. tries = { at, count } (state.getSummaryTries)
+const SUMMARY_RETRY_GAP_MS = 30 * 60 * 1000;
+const SUMMARY_MAX_TRIES = 3;
+function summaryRetryAllowed(tries, now = Date.now()) {
+  const { at = 0, count = 0 } = tries || {};
+  return count < SUMMARY_MAX_TRIES && (!at || now - at >= SUMMARY_RETRY_GAP_MS);
+}
+function gameFactOffer(sheet, { game = '', premise = '', getUse } = {}) {
+  const name = game || sheet?.name || '';
+  const texto = gameQuestion(sheet, { game, premise });
+  if (!texto || !gameFactDue(name, getUse)) return null;
+  return { tipo: getUse(GAME_FACT_TURN).count % 2 === 0 ? 'dato' : 'pregunta', texto };
+}
+
+// Hechos del momento: lista de {id, tipo, texto, claves}. Tipos: suceso, chat, estado, dato, pregunta, tiempo.
 // `avoid`: tipos de los últimos comentarios, del más antiguo al más reciente; pasan al final en ese orden, así el primer
 // hecho (el que se comenta) va rotando de tipo. `moment`: el suceso en cola que se comenta ({ kind, description }); va el
 // primero, es «abierto» (no exige claves) y sustituye a los hechos de caídas y jefes. `citeDeaths`: false si el mensaje
@@ -271,6 +301,7 @@ function buildMomentFacts({
   offerTime = true,
   offerState = true,
   question = null,
+  datum = null,
   deathCommentedAt = 0,
   offerDeathTotal = true,
   skipChat = [],
@@ -325,13 +356,18 @@ function buildMomentFacts({
       categoria: topic.categoria,
     });
 
-  if (question && !facts.some((f) => f.tipo === 'suceso' || f.tipo === 'chat'))
+  const idle = !facts.some((f) => f.tipo === 'suceso' || f.tipo === 'chat');
+  if (datum && idle) push('dato', `Dato del juego para comentar: ${String(datum).replace(/[.\s]+$/, '')}`, KEYS.dato);
+  if (question && idle)
     push('pregunta', `Para preguntar al chat: ${String(question).replace(/[.\s]+$/, '')}`, KEYS.pregunta);
 
   const rank = (f) => {
     if (f.abierto) return -1;
     const avoided = avoid.lastIndexOf(f.tipo);
-    return (avoided >= 0 ? 10 * (avoided + 1) : 0) + ['suceso', 'chat', 'estado', 'pregunta', 'tiempo'].indexOf(f.tipo);
+    return (
+      (avoided >= 0 ? 10 * (avoided + 1) : 0) +
+      ['suceso', 'chat', 'estado', 'dato', 'pregunta', 'tiempo'].indexOf(f.tipo)
+    );
   };
   const picked = facts.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_FACTS);
   if (picked.every((f) => f.tipo === 'tiempo')) return [];
@@ -426,6 +462,13 @@ module.exports = {
   buildTimerSummary,
   factDue,
   gameQuestion,
+  GAME_FACT_TURN,
+  summaryRetryAllowed,
+  SUMMARY_RETRY_GAP_MS,
+  SUMMARY_MAX_TRIES,
+  gameFactKey,
+  gameFactOffer,
+  gameFactDue,
   FACT_GAP_MS,
   buildRecapFacts,
   chatTopic,

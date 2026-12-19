@@ -262,6 +262,7 @@ function resetBotHistory() {
   cohostTextsByKind.clear();
   usedStructures.clear();
   factUse.clear();
+  summaryTries.clear();
   startAnnounced = false;
   mentionFuaHistory.length = 0;
 }
@@ -283,6 +284,16 @@ function markFactUse(tipo, now = Date.now()) {
 }
 function getFactUse(tipo) {
   return { at: 0, count: 0, ...factUse.get(tipo) };
+}
+
+// Intentos de pedir el resumen en español de un juego (clave: nombre en minúsculas): cuándo fue el último y cuántos van en este stream
+const summaryTries = new Map();
+function markSummaryTry(game, now = Date.now()) {
+  const key = String(game || '').toLowerCase();
+  summaryTries.set(key, { at: now, count: (summaryTries.get(key)?.count || 0) + 1 });
+}
+function getSummaryTries(game) {
+  return { at: 0, count: 0, ...summaryTries.get(String(game || '').toLowerCase()) };
 }
 
 // Textos del cohost de este stream por tipo de momento ('boss', 'first_death', 'free'...): para que un jefe no se comente dos veces igual
@@ -1228,6 +1239,8 @@ module.exports = {
   getCohostTexts,
   markFactUse,
   getFactUse,
+  markSummaryTry,
+  getSummaryTries,
   markNamed,
   getNamedUsers,
   resetNamedUsers,

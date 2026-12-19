@@ -125,14 +125,16 @@ function cohostTask({ event = false, candidates = 3, facts = [] } = {}) {
   const questionLine = question
     ? ` El comentario del hecho ${question.id} es una pregunta al chat sobre de qué va el juego, con la idea del dato.`
     : '';
+  const datum = targets.find((f) => f.tipo === 'dato');
+  const datumLine = datum ? ` El comentario del hecho ${datum.id} cuenta con humor la idea del dato.` : '';
   if (targets.length === 1) {
     const [only] = targets;
     const n = only.tipo === 'tiempo' ? 1 : max >= 5 ? 3 : 2;
-    return `Escribe ${n === 1 ? '1 comentario' : `${n} comentarios con giros distintos entre sí`} sobre el hecho ${only.id}, con esa forma, ${voice}.${questionLine} ${json(Array(n).fill(only.id))} Si el hecho no da para un comentario sin inventar, ${empty}.`;
+    return `Escribe ${n === 1 ? '1 comentario' : `${n} comentarios con giros distintos entre sí`} sobre el hecho ${only.id}, con esa forma, ${voice}.${questionLine}${datumLine} ${json(Array(n).fill(only.id))} Si el hecho no da para un comentario sin inventar, ${empty}.`;
   }
   const each = targets.map((f, i) => `${ORDINALS[i]} parte del hecho ${f.id}`);
   const list = `${each.slice(0, -1).join(', ')} y ${each[each.length - 1]}`;
-  return `Escribe ${targets.length} comentarios, todos con esa forma y cada uno sobre un hecho distinto: ${list}, ${voice}.${questionLine} ${json(targets.map((f) => f.id))} Si un hecho no da para un comentario sin inventar, deja fuera ese candidato; si no da ninguno, ${empty}.`;
+  return `Escribe ${targets.length} comentarios, todos con esa forma y cada uno sobre un hecho distinto: ${list}, ${voice}.${questionLine}${datumLine} ${json(targets.map((f) => f.id))} Si un hecho no da para un comentario sin inventar, deja fuera ese candidato; si no da ninguno, ${empty}.`;
 }
 
 // `facts`: hechos ofrecidos ([{ id, tipo }], solo en los comentarios libres): cada candidato parte de uno distinto.

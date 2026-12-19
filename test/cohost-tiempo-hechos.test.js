@@ -27,9 +27,11 @@ const {
   chatTopic,
   factDue,
   gameQuestion,
+  gameFactKey,
+  GAME_FACT_TURN,
   FACT_GAP_MS,
 } = require('../src/ai/moment-facts');
-const { cachedSummaryEs, resetSummaryCache, summarizeGameEs } = require('../src/ai/game-sheet');
+const { cachedSummaryEs, resetSummaryCache } = require('../src/ai/game-sheet');
 const ai = require('../src/ai/handler');
 
 const NOW = 1_000_000_000;
@@ -397,16 +399,20 @@ describe('runCohost: tiempo una vez por hora, un candidato por hecho y pregunta 
   const realNow = Date.now;
   const client = { say: (ch, msg) => sent.push({ msg, at: Date.now() }) };
   const text = (c) => ({ choices: [{ message: { content: c }, finish_reason: 'stop' }] });
+  let summaryReply = ''; // lo que contesta la IA al pedir el resumen del juego
   const kindOf = (p) =>
-    /editor de un chat/.test(p.messages[0].content)
-      ? 'selector'
-      : /(?:verificador|revisor) estricto/.test(p.messages[0].content)
-        ? 'review'
-        : 'gen';
+    /Resumes en español de España la descripción/.test(p.messages[0].content)
+      ? 'summary'
+      : /editor de un chat/.test(p.messages[0].content)
+        ? 'selector'
+        : /(?:verificador|revisor) estricto/.test(p.messages[0].content)
+          ? 'review'
+          : 'gen';
   const stubModels = (fn) =>
     router.setTransport('groq', async (p) => {
       const kind = kindOf(p);
       calls.push({ kind, messages: p.messages });
+      if (kind === 'summary') return text(summaryReply);
       if (kind === 'review') return text('NO');
       if (kind === 'selector') return text('{"mejor": 1}');
       return text(JSON.stringify({ candidatos: fn(p.messages[1].content, p.messages[0].content) }));
@@ -543,46 +549,79 @@ describe('runCohost: tiempo una vez por hora, un candidato por hecho y pregunta 
     assert.equal(state.getFactUse('estado').count, 2);
   });
 
-  test('sin sucesos ni charla: pregunta al chat sobre de qué va el juego, solo con resumen en caché y una vez por directo', async () => {
+  test('sin sucesos ni charla: dato y pregunta sobre de qué va el juego, uno por juego', async () => {
     offset = 72 * 60 * 60000;
     sheet = SHEET;
     startStream(10); // aún no hay rato de directo que contar
-    const QUESTION = '¿Quién sabe de qué va Shadow of the Colossus, Lusorums?';
+    const DATUM = 'Shadow of the Colossus va de un joven que no se rinde, y ahí sigue Manu.';
     const offered = () => generated().at(-1).messages[1].content;
-    const ask = () =>
+    const reply = (re, frase) =>
       stubModels((user) => {
-        const h = factId(user, /Para preguntar al chat/);
-        return h ? [{ hecho: h, giro: 'curiosidad', frase: QUESTION }] : [];
+        const h = factId(user, re);
+        return h ? [{ hecho: h, giro: 'curiosidad', frase }] : [];
       });
 
-    // sin resumen en caché la pregunta no se ofrece (ni género ni año como sustituto)
+    // sin resumen (la IA no lo da) no se ofrece nada del juego: ni género ni año como sustituto
     resetSummaryCache();
-    ask();
+    summaryReply = '';
+    reply(/Dato del juego/, DATUM);
     chatter(0);
     await ai.runCohost(client, '#parlusorum', null);
-    assert.doesNotMatch(offered(), /Para preguntar al chat/);
-    assert.equal(state.getFactUse('pregunta').count, 0);
+    assert.ok(
+      calls.some((c) => c.kind === 'summary'),
+      'el cohost pide el resumen si no está en caché',
+    );
+    assert.doesNotMatch(offered(), /Dato del juego|Para preguntar al chat/);
 
-    // con el resumen ya generado sí, con la premisa
-    router.setTransport('groq', async () => text(PREMISE));
-    await summarizeGameEs(SHEET);
-    ask();
-    offset += 15 * 60000;
+    // con el resumen (reintento a los 31 min), el dato (se pide solo, sin que nadie use !dios_fua)
+    summaryReply = PREMISE;
+    reply(/Dato del juego/, DATUM);
+    offset += 31 * 60000; // el reintento del resumen espera 30 min
     chatter(1);
     assert.equal(await ai.runCohost(client, '#parlusorum', null), 'sent');
-    assert.match(offered(), new RegExp(`Para preguntar al chat: ${GAME} va de esto: Un joven recorre`));
-    assert.match(generated().at(-1).messages[0].content, /El comentario del hecho h\d es una pregunta al chat/);
-    assert.equal(sent.at(-1).msg, QUESTION);
-    assert.equal(state.getFactUse('pregunta').count, 1);
+    assert.match(offered(), new RegExp(`Dato del juego para comentar: ${GAME} va de esto: Un joven recorre`));
+    assert.doesNotMatch(offered(), /Para preguntar al chat/);
+    assert.match(
+      generated().at(-1).messages[0].content,
+      /El comentario del hecho h\d cuenta con humor la idea del dato/,
+    );
+    assert.equal(sent.at(-1).msg, DATUM);
+    assert.equal(state.getFactUse(gameFactKey('hecho', GAME)).count, 1);
+    assert.equal(state.getFactUse(GAME_FACT_TURN).count, 1);
 
-    // una sola vez por directo: ni una hora ni cuatro después
+    // una sola vez por juego, ni dato ni pregunta: ni una hora ni cuatro después
     for (const extra of [50, 180]) {
       offset += extra * 60000;
       chatter(2);
       const before = generated().length;
       await ai.runCohost(client, '#parlusorum', null);
-      assert.doesNotMatch(generated()[before].messages[1].content, /Para preguntar al chat/);
+      assert.doesNotMatch(generated()[before].messages[1].content, /Para preguntar al chat|Dato del juego/);
     }
+  });
+
+  test('el resumen del juego que falla no se repite antes de 30 min ni más de 3 veces por juego y directo', async () => {
+    offset = 72 * 60 * 60000;
+    sheet = SHEET;
+    startStream(10);
+    resetSummaryCache();
+    summaryReply = ''; // la IA no da resumen válido
+    stubModels(() => []);
+    const summaryCalls = () => calls.filter((c) => c.kind === 'summary').length;
+    const attempt = async (minutesLater) => {
+      offset += minutesLater * 60000;
+      chatter(minutesLater);
+      await ai.runCohost(client, '#parlusorum', null);
+      return summaryCalls();
+    };
+    const before = summaryCalls();
+    assert.equal(await attempt(0), before + 1, 'primer intento');
+    assert.equal(await attempt(10), before + 1, 'a los 10 min no se repite');
+    assert.equal(await attempt(19), before + 1, 'a los 29 min tampoco');
+    assert.equal(await attempt(2), before + 2, 'a los 31 min, segundo intento');
+    assert.equal(await attempt(31), before + 3, 'tercer intento');
+    assert.equal(await attempt(40), before + 3, 'no hay un cuarto: el cohost sigue sin ese hecho');
+    assert.equal(await attempt(120), before + 3, 'ni horas después');
+    assert.equal(state.getSummaryTries(GAME).count, 3);
   });
 
   test('un tema del chat (risas) sale como mucho una vez por hora y cae al siguiente tema', async () => {

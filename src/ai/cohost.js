@@ -33,6 +33,8 @@ const {
   getCohostTexts,
   markFactUse,
   getFactUse,
+  markSummaryTry,
+  getSummaryTries,
 } = require('../utils/state');
 const { mergeBossMoments, bossInBatch, BOSS_SETTLE_MS, gameChangeDescription } = require('../utils/narrative');
 const {
@@ -52,12 +54,16 @@ const {
   hourlyCapReached,
 } = require('../utils/narrative');
 const factcheck = require('./factcheck');
-const { cachedSummaryEs } = require('./game-sheet');
+const { cachedSummaryEs, summarizeGameEs } = require('./game-sheet');
 const {
   buildMomentFacts,
   blockedChatTopics,
   factDue,
-  gameQuestion,
+  GAME_FACT_TURN,
+  summaryRetryAllowed,
+  gameFactKey,
+  gameFactOffer,
+  gameFactDue,
   gameVocabulary,
   properNouns,
   renderFacts,
@@ -338,9 +344,21 @@ async function runCohost(client, channel, moment = null) {
     // hablaban del tiempo). La pregunta sale de la ficha de IGDB y solo entra si no hay sucesos ni charla que contar.
     const offerTime = factDue(getFactUse('tiempo').at, now);
     const offerState = factDue(getFactUse('estado').at, now); // «Manu en Control y…»: como mucho una vez por hora
-    // La pregunta de la ficha sale una sola vez por directo y se basa en de qué va el juego (el resumen en caché; sin él no se ofrece)
-    const question =
-      getFactUse('pregunta').count === 0 ? gameQuestion(sheet, { game, premise: cachedSummaryEs(game) }) : null;
+    // Del juego sale un hecho por juego y directo, que alterna entre un dato (la premisa de la ficha) y una pregunta al chat.
+    // El resumen en español se pide aquí si aún no está en caché (una llamada por juego): antes solo existía si alguien usaba !dios_fua.
+    // Si falla, no se repite antes de 30 min ni más de 3 veces por juego y directo; después sigue sin ese hecho
+    if (
+      sheet?.description &&
+      !cachedSummaryEs(game) &&
+      gameFactDue(game, getFactUse) &&
+      summaryRetryAllowed(getSummaryTries(game), now)
+    ) {
+      markSummaryTry(game, now);
+      await summarizeGameEs(sheet).catch(() => '');
+    }
+    const gameFact = gameFactOffer(sheet, { game, premise: cachedSummaryEs(game), getUse: getFactUse });
+    const datum = gameFact?.tipo === 'dato' ? gameFact.texto : null;
+    const question = gameFact?.tipo === 'pregunta' ? gameFact.texto : null;
     // Cada tema del chat (risas, consejos…) como mucho una vez por hora: 16-11, «terapia de risa» tres veces seguidas
     const skipChat = blockedChatTopics(getFactUse, now);
     const factsAvoiding = (avoid) =>
@@ -360,6 +378,7 @@ async function runCohost(client, channel, moment = null) {
         offerTime,
         offerState,
         question,
+        datum,
         deathCommentedAt,
         offerDeathTotal,
         skipChat,
@@ -567,8 +586,12 @@ async function runCohost(client, channel, moment = null) {
     if (sentType === 'tiempo' || quality.talksStreamTime(reply)) markFactUse('tiempo', now);
     const sentFact = quality.factFor(reply, momentFacts, replyFact);
     // La pregunta de la ficha cuenta como hecha si se ofreció y el comentario es una pregunta, aunque no se reconozca el hecho
-    if (sentType === 'pregunta' || (momentFacts.some((f) => f.tipo === 'pregunta') && reply.includes('?')))
-      markFactUse('pregunta', now);
+    // El hecho del juego cuenta como hecho si se ofreció y el comentario lo es (la pregunta, aunque no se reconozca el hecho)
+    const askedQuestion = momentFacts.some((f) => f.tipo === 'pregunta') && reply.includes('?');
+    if (sentType === 'pregunta' || sentType === 'dato' || askedQuestion) {
+      markFactUse(gameFactKey('hecho', game), now);
+      markFactUse(GAME_FACT_TURN, now);
+    }
     if (sentType === 'estado') markFactUse('estado', now);
     if (sentFact?.tipo === 'chat' && sentFact.categoria) markFactUse(`chat_${sentFact.categoria}`, now);
     if (sentFact?.muertes === 'nueva') markFactUse('muerte_nueva', now);
