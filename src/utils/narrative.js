@@ -189,6 +189,13 @@ function eventExpired(queuedAt, now = Date.now(), ttlMs = EVENT_QUEUE_TTL_MS) {
   return now - queuedAt > ttlMs;
 }
 
+// Comentario de reserva: si el cohost, que ya habló antes, lleva RESERVE_AFTER_MS sin hablar y el chat está activo,
+// el libre se ofrece solo con los hechos nuevos (dato y pregunta del juego, cambio de juego), no con el tiempo, el estado ni las risas
+const FREE_COHOST_RESERVE_AFTER_MS = 35 * 60 * 1000; // un comentario cada 30-40 min como mínimo
+function reserveDue({ now = Date.now(), lastSentAt = 0, afterMs = FREE_COHOST_RESERVE_AFTER_MS } = {}) {
+  return !!lastSentAt && now - lastSentAt >= afterMs;
+}
+
 // ¿Toca un comentario libre? Por reloj: ha pasado el intervalo, hay actividad reciente en el chat (recentMessages,
 // mensajes de usuarios en la ventana) y no acaba de hablar el cohost. freeStamps = marcas de los libres de la última hora.
 function freeCohostDue({
@@ -286,6 +293,8 @@ module.exports = {
   eventCohostAllowed,
   eventExpired,
   freeCohostDue,
+  reserveDue,
+  FREE_COHOST_RESERVE_AFTER_MS,
   MODE_WINDOWS,
   MIN_MODE_DWELL_MS,
   DEATHS_FOR_FOCUS,

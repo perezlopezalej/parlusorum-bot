@@ -624,6 +624,55 @@ describe('runCohost: tiempo una vez por hora, un candidato por hecho y pregunta 
     assert.equal(state.getSummaryTries(GAME).count, 3);
   });
 
+  test('reserva: tras 35 min callado y sin tema, salen los hechos nuevos rotando (pregunta, cambio de juego), no el tiempo ni el estado', async () => {
+    offset = 120 * 60 * 60000;
+    sheet = SHEET;
+    startStream(10);
+    resetSummaryCache();
+    summaryReply = PREMISE;
+    const offered = () => generated().at(-1).messages[1].content;
+    const reply = (re, frase) =>
+      stubModels((user) => {
+        const h = factId(user, re);
+        return h ? [{ hecho: h, giro: 'curiosidad', frase }] : [];
+      });
+    const run = async (minutesLater) => {
+      offset += minutesLater * 60000;
+      chatter(minutesLater);
+      return ai.runCohost(client, '#parlusorum', null);
+    };
+
+    // comentario normal: el dato del juego (el cohost ya habló, así que la reserva queda a 35 min de este)
+    reply(/Dato del juego/, 'Shadow of the Colossus va de un joven valiente, Manu, y ahí sigue con el mando.');
+    assert.equal(await run(0), 'sent');
+    assert.match(offered(), /Dato del juego/);
+
+    // 40 min después: el estado y el tiempo ya salieron hace poco y el dato ya se dijo; con la reserva toca la pregunta
+    state.markFactUse('estado');
+    state.markFactUse('tiempo');
+    reply(/Para preguntar al chat/, '¿Quién de vosotros salvaría a una chica en una tierra prohibida, Lusorums?');
+    assert.equal(await run(40), 'sent');
+    assert.match(offered(), /Para preguntar al chat/);
+    assert.doesNotMatch(offered(), /Juegan a|Llevan/);
+    assert.equal(state.getFactUse(gameFactKey('pregunta', GAME)).count, 1);
+
+    // otros 40 min: el juego ya dio sus dos hechos; queda el cambio de juego que nadie comentó
+    state.markFactUse('estado');
+    state.markFactUse('tiempo');
+    state.addNarrativeEvent('game_change', 'Han cambiado de juego: de Sackboy a Shadow of the Colossus');
+    reply(/Han cambiado de juego/, 'Del cambio de juego al coloso, Manu, ¡qué salto tan bestia!');
+    assert.equal(await run(40), 'sent');
+    assert.match(offered(), /Han cambiado de juego: de Sackboy/);
+    assert.equal(state.getFactUse('cambio_juego').count, 1);
+
+    // y después, sin hechos nuevos, la reserva no rellena con el tiempo ni el estado: el cohost calla
+    state.markFactUse('estado');
+    state.markFactUse('tiempo');
+    const before = generated().length;
+    assert.equal(await run(40), 'dropped');
+    assert.equal(generated().length, before);
+  });
+
   test('un tema del chat (risas) sale como mucho una vez por hora y cae al siguiente tema', async () => {
     offset = 72 * 60 * 60000;
     startStream(10);

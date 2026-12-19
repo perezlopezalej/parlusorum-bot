@@ -185,6 +185,7 @@ const KEYS = {
   risas: ['rie', 'ries', 'reis', 'reir', 'rien', 'riendo', 'risa', 'gracia', 'carcajad', 'chiste'],
   preguntas: ['duda', 'pregunt', 'respuesta', 'entera', 'explic', 'perdid'],
   juego: ['juego', 'coment', 'opina', 'habla'],
+  cambio: ['jueg', 'juga', 'cambi', 'nuevo', 'empez', 'pasan', 'ahora'],
   dato: ['jueg', 'juga', 'jugo', 'jugu', 'titulo', 'histori', 'conoc', 'trata', 'premisa', 'argument'],
   pregunta: [
     'jueg',
@@ -254,9 +255,18 @@ function gameFactKey(tipo, game) {
     .trim()
     .toLowerCase()}`;
 }
-// ¿Queda el hecho de este juego por ofrecer? (sin mirar si hay resumen: sirve para decidir si pedirlo)
-function gameFactDue(game, getUse) {
-  return !!game && typeof getUse === 'function' && getUse(gameFactKey('hecho', game)).count === 0;
+// Tipo que toca ofrecer en este juego (null si ya no queda). Normal: uno solo por juego. Reserva (`reserve`, comentario tras
+// mucho silencio): cada tipo una vez por juego, así que tras el dato puede llegar la pregunta (o al revés).
+function gameFactTipo(name, getUse, reserve = false) {
+  if (!name || typeof getUse !== 'function') return null;
+  const first = getUse(GAME_FACT_TURN).count % 2 === 0 ? 'dato' : 'pregunta';
+  if (!reserve) return getUse(gameFactKey('hecho', name)).count === 0 ? first : null;
+  const order = first === 'dato' ? ['dato', 'pregunta'] : ['pregunta', 'dato'];
+  return order.find((t) => getUse(gameFactKey(t, name)).count === 0) || null;
+}
+// ¿Queda un hecho de este juego por ofrecer? (sin mirar si hay resumen: sirve para decidir si pedirlo)
+function gameFactDue(game, getUse, reserve = false) {
+  return gameFactTipo(game, getUse, reserve) !== null;
 }
 // ¿Se puede volver a pedir el resumen del juego? Si falla, no antes de 30 min y como mucho 3 intentos por juego y directo;
 // pasado eso el cohost sigue sin ese hecho. tries = { at, count } (state.getSummaryTries)
@@ -266,14 +276,13 @@ function summaryRetryAllowed(tries, now = Date.now()) {
   const { at = 0, count = 0 } = tries || {};
   return count < SUMMARY_MAX_TRIES && (!at || now - at >= SUMMARY_RETRY_GAP_MS);
 }
-function gameFactOffer(sheet, { game = '', premise = '', getUse } = {}) {
-  const name = game || sheet?.name || '';
+function gameFactOffer(sheet, { game = '', premise = '', getUse, reserve = false } = {}) {
   const texto = gameQuestion(sheet, { game, premise });
-  if (!texto || !gameFactDue(name, getUse)) return null;
-  return { tipo: getUse(GAME_FACT_TURN).count % 2 === 0 ? 'dato' : 'pregunta', texto };
+  const tipo = texto ? gameFactTipo(game || sheet?.name || '', getUse, reserve) : null;
+  return tipo ? { tipo, texto } : null;
 }
 
-// Hechos del momento: lista de {id, tipo, texto, claves}. Tipos: suceso, chat, estado, dato, pregunta, tiempo.
+// Hechos del momento: lista de {id, tipo, texto, claves}. Tipos: suceso, chat, estado, cambio, dato, pregunta, tiempo.
 // `avoid`: tipos de los últimos comentarios, del más antiguo al más reciente; pasan al final en ese orden, así el primer
 // hecho (el que se comenta) va rotando de tipo. `moment`: el suceso en cola que se comenta ({ kind, description }); va el
 // primero, es «abierto» (no exige claves) y sustituye a los hechos de caídas y jefes. `citeDeaths`: false si el mensaje
@@ -302,6 +311,7 @@ function buildMomentFacts({
   offerState = true,
   question = null,
   datum = null,
+  switched = '',
   deathCommentedAt = 0,
   offerDeathTotal = true,
   skipChat = [],
@@ -357,6 +367,8 @@ function buildMomentFacts({
     });
 
   const idle = !facts.some((f) => f.tipo === 'suceso' || f.tipo === 'chat');
+  // Cambio de juego que aún no se ha comentado (el suceso en su momento se perdió o caducó): solo en comentarios de reserva
+  if (switched && idle) push('cambio', String(switched).replace(/[.\s]+$/, ''), KEYS.cambio);
   if (datum && idle) push('dato', `Dato del juego para comentar: ${String(datum).replace(/[.\s]+$/, '')}`, KEYS.dato);
   if (question && idle)
     push('pregunta', `Para preguntar al chat: ${String(question).replace(/[.\s]+$/, '')}`, KEYS.pregunta);
@@ -366,7 +378,7 @@ function buildMomentFacts({
     const avoided = avoid.lastIndexOf(f.tipo);
     return (
       (avoided >= 0 ? 10 * (avoided + 1) : 0) +
-      ['suceso', 'chat', 'estado', 'dato', 'pregunta', 'tiempo'].indexOf(f.tipo)
+      ['suceso', 'chat', 'estado', 'cambio', 'dato', 'pregunta', 'tiempo'].indexOf(f.tipo)
     );
   };
   const picked = facts.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_FACTS);

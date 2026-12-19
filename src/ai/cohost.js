@@ -42,6 +42,7 @@ const {
   eventCohostAllowed,
   eventExpired,
   freeCohostDue,
+  reserveDue,
   pruneHourly,
   EVENT_COHOST_MAX_PER_HOUR,
   EVENT_QUEUE_TTL_MS,
@@ -342,25 +343,43 @@ async function runCohost(client, channel, moment = null) {
       .map((m) => ({ username: m.username, message: m.message, ts: m.ts }));
     // El rato de directo y la pregunta sobre el juego se ofrecen como mucho una vez por hora (13-11: 9 de 25 comentarios
     // hablaban del tiempo). La pregunta sale de la ficha de IGDB y solo entra si no hay sucesos ni charla que contar.
-    const offerTime = factDue(getFactUse('tiempo').at, now);
-    const offerState = factDue(getFactUse('estado').at, now); // «Manu en Control y…»: como mucho una vez por hora
-    // Del juego sale un hecho por juego y directo, que alterna entre un dato (la premisa de la ficha) y una pregunta al chat.
-    // El resumen en español se pide aquí si aún no está en caché (una llamada por juego): antes solo existía si alguien usaba !dios_fua.
-    // Si falla, no se repite antes de 30 min ni más de 3 veces por juego y directo; después sigue sin ese hecho
-    if (
-      sheet?.description &&
-      !cachedSummaryEs(game) &&
-      gameFactDue(game, getFactUse) &&
-      summaryRetryAllowed(getSummaryTries(game), now)
-    ) {
-      markSummaryTry(game, now);
-      await summarizeGameEs(sheet).catch(() => '');
-    }
-    const gameFact = gameFactOffer(sheet, { game, premise: cachedSummaryEs(game), getUse: getFactUse });
-    const datum = gameFact?.tipo === 'dato' ? gameFact.texto : null;
-    const question = gameFact?.tipo === 'pregunta' ? gameFact.texto : null;
-    // Cada tema del chat (risas, consejos…) como mucho una vez por hora: 16-11, «terapia de risa» tres veces seguidas
-    const skipChat = blockedChatTopics(getFactUse, now);
+    // Reserva: si el cohost, que ya habló antes, lleva 35 min callado y los hechos de siempre no dan tema, el libre se ofrece solo
+    // con los hechos nuevos (dato y pregunta del juego, cambio de juego), nunca con el tiempo, el estado ni las risas de relleno
+    // (19-12: 11 de 16 intentos sin hechos que comentar).
+    const reserveOpen = !moment && reserveDue({ now, lastSentAt: getLastCohostTime() });
+    const offersFor = async (reserve) => {
+      const offerTime = !reserve && factDue(getFactUse('tiempo').at, now);
+      const offerState = !reserve && factDue(getFactUse('estado').at, now); // «Manu en Control y…»: como mucho una vez por hora
+      // Del juego sale un hecho por juego y directo, que alterna entre un dato (la premisa de la ficha) y una pregunta al chat
+      // (en la reserva, cada uno una vez por juego). El resumen en español se pide aquí si aún no está en caché (una llamada
+      // por juego): antes solo existía si alguien usaba !dios_fua. Si falla, no se repite antes de 30 min ni más de 3 veces
+      // por juego y directo; después sigue sin ese hecho.
+      if (
+        sheet?.description &&
+        !cachedSummaryEs(game) &&
+        gameFactDue(game, getFactUse, reserve) &&
+        summaryRetryAllowed(getSummaryTries(game), now)
+      ) {
+        markSummaryTry(game, now);
+        await summarizeGameEs(sheet).catch(() => '');
+      }
+      const gameFact = gameFactOffer(sheet, { game, premise: cachedSummaryEs(game), getUse: getFactUse, reserve });
+      // Cada tema del chat (risas, consejos…) como mucho una vez por hora: 16-11, «terapia de risa» tres veces seguidas
+      const skipChat = [...new Set([...blockedChatTopics(getFactUse, now), ...(reserve ? ['risas'] : [])])];
+      // Cambio de juego no comentado aún (caducó en la cola o se descartó): solo en la reserva, y una vez
+      const lastSwitch = reserve
+        ? getStreamNarrative().findLast((e) => e.type === 'game_change' && now - e.ts <= 90 * 60 * 1000)
+        : null;
+      return {
+        offerTime,
+        offerState,
+        skipChat,
+        datum: gameFact?.tipo === 'dato' ? gameFact.texto : null,
+        question: gameFact?.tipo === 'pregunta' ? gameFact.texto : null,
+        switched: lastSwitch && getFactUse('cambio_juego').count === 0 ? lastSwitch.description : '',
+      };
+    };
+    let offers = await offersFor(false);
     const factsAvoiding = (avoid) =>
       buildMomentFacts({
         game,
@@ -375,15 +394,16 @@ async function runCohost(client, channel, moment = null) {
         avoid,
         moment,
         citeDeaths: !lastCitedDeaths,
-        offerTime,
-        offerState,
-        question,
-        datum,
         deathCommentedAt,
         offerDeathTotal,
-        skipChat,
+        ...offers,
       });
     let momentFacts = factsAvoiding(recentFactTypes);
+    if (!momentFacts.length && reserveOpen) {
+      offers = await offersFor(true);
+      momentFacts = factsAvoiding(recentFactTypes);
+      if (momentFacts.length) logger.info('Co-host: comentario de reserva tras un rato callado');
+    }
     if (!momentFacts.length) {
       recordCohostDiscard('sin_tema');
       logger.info('Co-host: sin hechos que comentar');
@@ -590,8 +610,10 @@ async function runCohost(client, channel, moment = null) {
     const askedQuestion = momentFacts.some((f) => f.tipo === 'pregunta') && reply.includes('?');
     if (sentType === 'pregunta' || sentType === 'dato' || askedQuestion) {
       markFactUse(gameFactKey('hecho', game), now);
+      markFactUse(gameFactKey(sentType === 'dato' ? 'dato' : 'pregunta', game), now);
       markFactUse(GAME_FACT_TURN, now);
     }
+    if (sentType === 'cambio' || moment?.kind === 'game_change') markFactUse('cambio_juego', now);
     if (sentType === 'estado') markFactUse('estado', now);
     if (sentFact?.tipo === 'chat' && sentFact.categoria) markFactUse(`chat_${sentFact.categoria}`, now);
     if (sentFact?.muertes === 'nueva') markFactUse('muerte_nueva', now);

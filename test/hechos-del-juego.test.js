@@ -13,6 +13,7 @@ const {
   summaryRetryAllowed,
 } = require('../src/ai/moment-facts');
 const style = require('../src/ai/style');
+const { reserveDue, FREE_COHOST_RESERVE_AFTER_MS } = require('../src/utils/narrative');
 
 const GAME = 'Gears of War: Reloaded';
 const SHEET = { name: GAME, description: 'desc' };
@@ -106,5 +107,62 @@ describe('reintento del resumen del juego', () => {
   test('como mucho 3 intentos por juego y directo', () => {
     assert.equal(summaryRetryAllowed({ at: T0, count: 2 }, T0 + min(60)), true);
     assert.equal(summaryRetryAllowed({ at: T0, count: 3 }, T0 + min(600)), false);
+  });
+});
+
+describe('comentario de reserva', () => {
+  const min = (n) => n * 60 * 1000;
+
+  test('solo si el cohost ya habló y lleva 35 min callado', () => {
+    assert.equal(FREE_COHOST_RESERVE_AFTER_MS, min(35));
+    assert.equal(reserveDue({ now: NOW, lastSentAt: 0 }), false, 'sin comentarios previos no hay reserva');
+    assert.equal(reserveDue({ now: NOW, lastSentAt: NOW - min(34) }), false);
+    assert.equal(reserveDue({ now: NOW, lastSentAt: NOW - min(35) }), true);
+  });
+
+  test('en la reserva cada tipo del juego sale una vez, rotando: tras el dato, la pregunta', () => {
+    const base = { game: GAME, premise: PREMISE, reserve: true };
+    const offer = (done) => gameFactOffer(SHEET, { ...base, getUse: usesOf(done) });
+    assert.equal(offer({}).tipo, 'dato');
+    assert.equal(
+      offer({ [gameFactKey('hecho', GAME)]: 1, [gameFactKey('dato', GAME)]: 1, [GAME_FACT_TURN]: 1 }).tipo,
+      'pregunta',
+    );
+    // turno de la pregunta pero ya dicha: cae al dato
+    assert.equal(offer({ [gameFactKey('pregunta', GAME)]: 1, [GAME_FACT_TURN]: 1 }).tipo, 'dato');
+    const both = { [gameFactKey('dato', GAME)]: 1, [gameFactKey('pregunta', GAME)]: 1 };
+    assert.equal(offer(both), null);
+    assert.equal(gameFactDue(GAME, usesOf(both), true), false);
+    // fuera de la reserva, un solo hecho por juego
+    assert.equal(
+      gameFactOffer(SHEET, { ...base, reserve: false, getUse: usesOf({ [gameFactKey('hecho', GAME)]: 1 }) }),
+      null,
+    );
+  });
+
+  test('el cambio de juego pendiente entra como hecho y rota con los demás', () => {
+    const facts = buildMomentFacts({
+      game: GAME,
+      player: 'Manu',
+      now: NOW,
+      offerTime: false,
+      offerState: false,
+      switched: 'Han cambiado de juego: de Sackboy a Gears of War',
+    });
+    assert.deepEqual(
+      facts.map((f) => f.tipo),
+      ['cambio'],
+    );
+    const withAll = buildMomentFacts({
+      game: GAME,
+      player: 'Manu',
+      now: NOW,
+      offerTime: false,
+      offerState: false,
+      switched: 'Han cambiado de juego: de Sackboy a Gears of War',
+      datum: `${GAME} va de esto: ${PREMISE}`,
+      avoid: ['cambio'],
+    });
+    assert.equal(withAll[0].tipo, 'dato', 'el tipo comentado en último lugar pasa al final');
   });
 });
